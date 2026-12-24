@@ -742,6 +742,7 @@ struct Movie {
         transformedBitmapCache.clear();
         transformedBitmapCacheOrder.clear();
         transformedBitmapCacheBytes = 0;
+        characterBoundsCache.clear();
         placementCacheSourceHash.clear();
         placementCacheSize = {};
     }
@@ -750,6 +751,10 @@ struct Movie {
     QSet<uint16_t> defined;
     mutable unsigned renderBudget = 0;
     mutable QHash<quint64, QImage> placementBitmapCache;
+    // Composite bounds are often queried repeatedly by AVM1 _width/_height.
+    // The cache is keyed by character/frame/instance path and invalidated with
+    // button-state and asset changes through invalidatePlacementCache().
+    mutable QHash<QString, QRectF> characterBoundsCache;
     // Reuse transformed texels across repeated instances instead of rescanning
     // a large source bitmap for each draw.
     mutable QHash<QString, QImage> transformedBitmapCache;

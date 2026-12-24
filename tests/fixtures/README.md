@@ -38,6 +38,7 @@ set before replacing the active files.
 - `avm1-mouse-position-swf4-demo.swf` checks SWF 4 `_xmouse`/`_ymouse` in root and transformed child-clip coordinates.
 - `avm1-clone-playhead-swf4-demo.swf` checks SWF4 `CloneSprite` playhead advance and `RemoveSprite` cleanup.
 - `avm1-clone-nested-keypress-swf4-demo.swf` checks that a keyPress reaches a button nested inside the surviving runtime clone after the authored source is removed.
+- `avm1-button-keypress-pointer-visual-demo.swf` checks that a duplicate KeyDown does not re-run a placed button's keyPress action or change its pointer-driven visual state.
 - `avm1-action-call-root-label-case-swf4-demo.swf` checks SWF4 ActionCall resolves an absolute root frame label case-insensitively from a child clip.
 - `avm1-clone-frame-entry-swf4-demo.swf` checks per-player clone frame actions and their x updates.
 - `avm1-clone-depth-replacement-swf4-demo.swf` checks that a later clone replaces a runtime clone already occupying the requested depth.

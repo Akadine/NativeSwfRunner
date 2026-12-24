@@ -1,5 +1,61 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-24: digininja target lookup and first-div
+
+The headless route (play, hold Up for five frames, release Up, then press
+Space) reaches the attack handler in both engines: `avm1.root.exp` changes
+from 0 to 20 and `jump=1`/`adelay=1`; holding the key through nine more frames
+without another key event leaves `exp=20` in both. The physical GUI had a
+separate Space bug: Qt supplied the printable blank `" "`, and
+`decodeHostKey()` trimmed it before it could map to Flash key code 32.
+`keyInputToken()` now emits the named `SPACE` token. Qt auto-repeat press/release
+pairs are dropped as game-key transitions while repeated printable text remains
+available to focused EditText. A runtime test feeds synthetic physical Space
+events through `QtDisplaySurface` into the generated SWF 4 `CondKeyPress(32)`
+fixture and confirms one action even when auto-repeat pairs arrive.
+
+The opcode probe's `first_div=46` is an observer-name offset, not an opcode or
+state divergence: NSR's unnamed root placements are `_root.instance208` and
+`_root.instance207` where Ruffle calls the same adjacent placements
+`_root.instance209` and `_root.instance208`. The traced offsets, opcode codes,
+stack depths, and resulting hit counters agree. Removing only the `target=`
+field leaves all 65,724 normalized rows identical. No trace normalization
+change was made because erasing generated instance identities could hide a
+real target change.
+
+An explicit second worker `key:SPACE` (sent 15 frames after the first, without
+KeyUp) does produce a separate state difference: NSR `exp=40`, Ruffle `exp=20`.
+Its `first_div=49` is still only the generated target-name offset; after
+removing target names, the first opcode/offset/stack mismatch is row 149
+(`NSR: 0x96`, `Ruffle: 0x81`). Ruffle visits two additional unnamed map-child
+frame-action pairs before the shared `map.man` action. At that dump the root
+also differs in `frameEntries` (4 vs 6) and `clipPlayingAtExecPass` (1 vs 0),
+so `first_div` is not evidence that the key handler itself diverged. The Qt
+surface now filters OS repeat transitions; this deliberately keeps the user's
+one-physical-press action from being replayed. Explicit repeated worker input
+remains distinct from a Qt-marked auto-repeat and is recorded for follow-up.
+
+The playback slowdown was in repeated AVM1 target resolution. A Debug profile
+of the active map measured 793 `GetProperty` dispatches at 313,599 µs in one
+frame. Most lookups resolve the same named children under the map; each target
+component was rescanning the full child list and rechecking live names, handles,
+placement state, and depth. `AvmObject::targetChildByName` now caches the
+lowest-depth placed match per parent and name. Child-list operations and
+changes to `name`, `depth`, `__timelineInstanceHandle`, or `__timelinePlaced`
+invalidate that parent's lookup cache; it is bounded to 512 names per parent.
+This preserves live renames and duplicate-name ordering while avoiding the
+repeated scan. The same profiled opcode set now costs 26,021 µs, and the whole
+profiled advance fell from 662,376 µs to 469,587 µs. A bounded recursive
+character-bounds cache also reuses `_width`/`_height` bounds by character,
+frame, and placement path and clears with button/asset invalidation.
+
+Runtime coverage checks duplicate-depth selection, rename, depth and placement
+changes, insertion/removal, and case-insensitive lookup. Existing generated
+fixtures continue to pin dynamic `_width` changes and nested duplicate-target
+writes. Final runtime-test, full dual-engine fixture-sweep, and diagnostics/
+scalars-off Release build results are recorded in `TODO.txt`; Release fixture
+tests are intentionally omitted.
+
 ## 2026-12-23: retain FrameLabel aliases for AVM1 ActionCall
 
 The seeded `bugz.swf` duel exposed a missed collision check: after Play Again,

@@ -5010,7 +5010,7 @@ text_demo = (tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") +
 # Editable text payload with a printable NUL-terminated field value.
 edit_text_demo = (tag(9, bytes([24, 34, 52])) +
                   tag(37, u16(31) + rect(0, 1000, 0, 400) + u16(0x0080) +
-                      b'input\0Bubble Tanks\0') +
+                      b'input\0This is a Test\0') +
                   tag(26, bytes([6]) + u16(1) + u16(31) + matrix(2000, 2000)) + tag(1))
 (out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
 edit_text_variable_actions = (

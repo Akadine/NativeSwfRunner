@@ -212,6 +212,11 @@ AvmValue AvmObject::get(const QString &name) const {
 
 void AvmObject::set(const QString &name, AvmValue value) {
     properties.insert(name, std::move(value));
+    if (name == QStringLiteral("name") || name == QStringLiteral("depth") ||
+        name == QStringLiteral("__timelineInstanceHandle") ||
+        name == QStringLiteral("__timelinePlaced"))
+        if (const auto owner = parent.lock())
+            owner->invalidateTargetChildLookup();
     if ((name == "text" || name == "htmlText") && properties.contains("textWidth")) {
         auto text = avmString(properties.value(name));
         if (name == "htmlText")
@@ -255,6 +260,12 @@ void AvmObject::remove(const QString &name) {
     const bool internalDisplayName =
         name == QStringLiteral("name") &&
         properties.contains(QStringLiteral("__timelineInstanceName"));
+    if (!internalDisplayName &&
+        (name == QStringLiteral("name") || name == QStringLiteral("depth") ||
+         name == QStringLiteral("__timelineInstanceHandle") ||
+         name == QStringLiteral("__timelinePlaced")))
+        if (const auto owner = parent.lock())
+            owner->invalidateTargetChildLookup();
     if (!internalDisplayName)
         properties.remove(name);
     avm1PropertyFlags.remove(name);
@@ -262,6 +273,12 @@ void AvmObject::remove(const QString &name) {
 }
 
 void AvmObject::clear() {
+    if (properties.contains(QStringLiteral("name")) ||
+        properties.contains(QStringLiteral("depth")) ||
+        properties.contains(QStringLiteral("__timelineInstanceHandle")) ||
+        properties.contains(QStringLiteral("__timelinePlaced")))
+        if (const auto owner = parent.lock())
+            owner->invalidateTargetChildLookup();
     properties.clear();
     avm1PropertyFlags.clear();
     avm1VariableOverrides.clear();
@@ -555,8 +572,10 @@ QStringList AvmObject::eventListenerNames() const {
 }
 
 void AvmObject::removeChildren() {
-    if (!children.isEmpty())
+    if (!children.isEmpty()) {
         ++childListRevisionValue;
+        invalidateTargetChildLookup();
+    }
     for (const auto &child : children)
         if (child) {
             child->parent.reset();
@@ -730,6 +749,7 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
     child->set("parent", shared_from_this());
     children.push_back(child);
     ++childListRevisionValue;
+    invalidateTargetChildLookup();
     child->dispatchEvent("added");
     const auto stageValue = get("stage");
     const auto stage = avmTruthy(get("isStage"))
@@ -752,6 +772,7 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
     child->set("parent", shared_from_this());
     children.insert(int(std::min(index, size_t(children.size()))), child);
     ++childListRevisionValue;
+    invalidateTargetChildLookup();
     child->dispatchEvent("added");
     const auto stageValue = get("stage");
     const auto stage = avmTruthy(get("isStage"))
@@ -770,8 +791,10 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
 void AvmObject::removeChild(AvmObjectPtr child) {
     const auto before = children.size();
     children.removeAll(child);
-    if (children.size() != before)
+    if (children.size() != before) {
         ++childListRevisionValue;
+        invalidateTargetChildLookup();
+    }
     if (child && child->parent.lock().get() == this)
         child->parent.reset();
     if (child) {
@@ -787,6 +810,7 @@ AvmObjectPtr AvmObject::removeChildAt(size_t index) {
     auto child = children[int(index)];
     children.removeAt(int(index));
     ++childListRevisionValue;
+    invalidateTargetChildLookup();
     if (child) {
         child->parent.reset();
         child->set("parent", std::monostate{});
@@ -812,6 +836,7 @@ void AvmObject::setChildIndex(AvmObjectPtr child, size_t index) {
     children.removeAt(int(current));
     children.insert(int(std::min(index, size_t(children.size()))), child);
     ++childListRevisionValue;
+    invalidateTargetChildLookup();
 }
 
 void AvmObject::swapChildren(AvmObjectPtr first, AvmObjectPtr second) {
@@ -820,6 +845,52 @@ void AvmObject::swapChildren(AvmObjectPtr first, AvmObjectPtr second) {
         return;
     children.swapItemsAt(int(a), int(b));
     ++childListRevisionValue;
+    invalidateTargetChildLookup();
+}
+
+AvmObjectPtr AvmObject::targetChildByName(const QString &name,
+                                          bool caseInsensitive) const {
+    if (targetChildLookupCacheRevisionValue != targetChildRevisionValue) {
+        targetChildLookupCache.clear();
+        targetChildLookupCacheRevisionValue = targetChildRevisionValue;
+    }
+    const auto key = (caseInsensitive ? QStringLiteral("ci:")
+                                      : QStringLiteral("cs:")) +
+                     (caseInsensitive ? name.toCaseFolded() : name);
+    if (const auto cached = targetChildLookupCache.constFind(key);
+        cached != targetChildLookupCache.cend())
+        return cached.value();
+
+    AvmObjectPtr matchingChild;
+    auto matchingDepth = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < childCount(); ++i) {
+        const auto child = childAt(i);
+        if (!child)
+            continue;
+        const auto liveName = avmString(child->get("name"));
+        const auto handleName = avmString(child->get("__timelineInstanceHandle"));
+        const bool nameMatches = liveName == name ||
+            (liveName.isEmpty() && handleName == name);
+        const bool legacyNameMatches = caseInsensitive &&
+            (liveName.compare(name, Qt::CaseInsensitive) == 0 ||
+             (liveName.isEmpty() &&
+              handleName.compare(name, Qt::CaseInsensitive) == 0));
+        if (!avmTruthy(child->get("__timelinePlaced")) ||
+            (!nameMatches && !legacyNameMatches))
+            continue;
+        const auto depthValue = avmNumber(child->get("depth"));
+        const auto depth = std::isfinite(depthValue) ? depthValue : double(i);
+        // AVM1 resolves duplicate names to the lowest-depth live placement.
+        if (!matchingChild || depth < matchingDepth) {
+            matchingChild = child;
+            matchingDepth = depth;
+        }
+    }
+    constexpr qsizetype maxCachedTargetChildNames = 512;
+    if (targetChildLookupCache.size() >= maxCachedTargetChildNames)
+        targetChildLookupCache.clear();
+    targetChildLookupCache.insert(key, matchingChild);
+    return matchingChild;
 }
 
 AvmValue AvmObject::valueAt(size_t index) const {

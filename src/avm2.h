@@ -126,6 +126,9 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     size_t childIndex(AvmObjectPtr child) const;
     void setChildIndex(AvmObjectPtr child, size_t index);
     void swapChildren(AvmObjectPtr first, AvmObjectPtr second);
+    /** Resolve a live placed child by name, keeping duplicate-depth order cached. */
+    AvmObjectPtr targetChildByName(const QString &name,
+                                   bool caseInsensitive = false) const;
     AvmValue valueAt(size_t index) const;
     QJsonObject snapshot() const;
     QJsonObject debugScalarState(int maxProperties = 512) const;
@@ -153,6 +156,10 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     QHash<QString, QVector<AvmEventFunction>> eventListeners;
     QVector<AvmObjectPtr> children;
     uint64_t childListRevisionValue = 0;
+    mutable QHash<QString, AvmObjectPtr> targetChildLookupCache;
+    mutable uint64_t targetChildLookupCacheRevisionValue = UINT64_MAX;
+    uint64_t targetChildRevisionValue = 0;
+    void invalidateTargetChildLookup() { ++targetChildRevisionValue; }
     std::weak_ptr<AvmObject> parent;
     AvmClassPtr classType;
 };

@@ -570,6 +570,15 @@ QString Movie::displayTargetInstanceKeyAtStagePoint(
 
 QRectF Movie::characterBounds(uint16_t id, uint64_t tick,
                               const QString &instancePath) const {
+    const bool cacheable = sprites.contains(id) || buttonRecords.contains(id);
+    QString cacheKey;
+    if (cacheable) {
+        cacheKey = QString::number(id) + QLatin1Char(':') + QString::number(tick) +
+                   QLatin1Char(':') + instancePath;
+        if (const auto cached = characterBoundsCache.constFind(cacheKey);
+            cached != characterBoundsCache.cend())
+            return cached.value();
+    }
     std::function<QRectF(uint16_t, uint64_t, unsigned, const QString &)> boundsFor =
         [&](uint16_t character, uint64_t frameTick, unsigned depth,
             const QString &placementPath) -> QRectF {
@@ -691,7 +700,14 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick,
         }
         return result;
     };
-    return boundsFor(id, tick, 0, instancePath);
+    const auto bounds = boundsFor(id, tick, 0, instancePath);
+    if (cacheable) {
+        constexpr qsizetype maxCachedCharacterBounds = 4096;
+        if (characterBoundsCache.size() >= maxCachedCharacterBounds)
+            characterBoundsCache.clear();
+        characterBoundsCache.insert(std::move(cacheKey), bounds);
+    }
+    return bounds;
 }
 
 bool Movie::characterContains(uint16_t id, uint64_t tick, QPointF point,

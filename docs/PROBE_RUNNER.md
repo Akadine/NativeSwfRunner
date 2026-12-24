@@ -189,6 +189,27 @@ After the fix, the seeded trace reports `verdict=MATCH` and `first_div=None`; th
 `score=1` on both engines (starting at 4 lives). The `avm1-action-call-demo` runtime fixture now includes two labels on one
 frame to prevent this regression.
 
+## Digininja first-lemon route
+
+Use `debug-tmp/duel-audit/digininja/first-up-space.probe` for Play, Up for five frames, Up release, Space, then the
+first-hit state and trace. Its `first_div=46` is only a generated instance-name offset: NSR reports `_root.instance208`
+where Ruffle reports `_root.instance209`, followed by `instance207` vs `instance208`. Removing the normalized row's
+`target=` field leaves all 65,724 opcode/offset/stack rows identical. Do not erase target names from the normalizer;
+those names can be used by ActionScript paths.
+
+The follow-up `repeat-firstdiv.probe` starts tracing immediately before a second explicit `key:SPACE` down, 15 frames
+after the first. `first_div=49` again points at the instance-name offset; stripping only target names exposes a later
+first opcode/offset/stack mismatch at row 149 (`0x96` in NSR vs `0x81` in Ruffle), as Ruffle visits two additional
+unnamed map-child frame-action pairs before `map.man`. At this dump NSR/Ruffle report `exp=40/20`,
+`frameEntries=4/6`, and `clipPlayingAtExecPass=1/0`. This is a separate explicit-worker-repeat state difference,
+not the cause indicated by `first_div`; it is not the same as a Qt `QKeyEvent` marked `isAutoRepeat`.
+
+The user route's first Space press changes `exp` 0→20 in both engines; holding it for nine more frames without another
+key event leaves 20. The GUI bug was that a physical Space key supplied a blank token that the host-key decoder trimmed.
+NSR now maps it to `SPACE`, and the Qt surface suppresses OS auto-repeat game-key transitions while retaining repeated
+printable text input. A generated SWF 4 Space-keypress fixture is exercised through the physical Qt input path in
+`runtime-tests`.
+
 ## RabbitKiller external-level probe
 
 RabbitKiller needs its startup timeline to reach the start screen before clicking. Use 90 ticks at `0.04` seconds, then click `(610, 275)`. To keep the comparison frame-aligned, advance the post-click interval with 400 ticks at `0.04` seconds. Ruffle caps catch-up at five frames per `Player::tick`, so 20 ticks at `0.8` seconds advance fewer player frames than NSR's `Session::advance(0.8)`.

@@ -2294,40 +2294,8 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     const auto descend = [&current, legacyCaseInsensitiveTargets](const QString &name) {
         if (!current)
             return false;
-        // A timeline instance can be active in the display list while its
-        // named property alias is temporarily absent during frame rebinding.
-        // AVM1 target paths resolve through the live display-list name first.
-        // MovieClip._name may change that name without changing the authored
-        // placement handle, so the handle is only a fallback for unnamed clips.
-        AvmObjectPtr matchingChild;
-        auto matchingDepth = std::numeric_limits<double>::infinity();
-        for (size_t i = 0; i < current->childCount(); ++i) {
-            const auto child = current->childAt(i);
-            if (!child)
-                continue;
-            const auto liveName = avmString(child->get("name"));
-            const auto handleName = avmString(child->get("__timelineInstanceHandle"));
-            const bool nameMatches = liveName == name ||
-                (liveName.isEmpty() && handleName == name);
-            const bool legacyNameMatches = legacyCaseInsensitiveTargets &&
-                (liveName.compare(name, Qt::CaseInsensitive) == 0 ||
-                 (liveName.isEmpty() &&
-                  handleName.compare(name, Qt::CaseInsensitive) == 0));
-            if (avmTruthy(child->get("__timelinePlaced")) &&
-                (nameMatches || legacyNameMatches)) {
-                const auto depthValue = avmNumber(child->get("depth"));
-                const auto depth = std::isfinite(depthValue)
-                                       ? depthValue
-                                       : double(i);
-                // AVM1 resolves duplicate names to the first child in render
-                // order, which is the lowest-depth matching placement. The
-                // object vector is not guaranteed to be depth ordered.
-                if (!matchingChild || depth < matchingDepth) {
-                    matchingChild = child;
-                    matchingDepth = depth;
-                }
-            }
-        }
+        const auto matchingChild =
+            current->targetChildByName(name, legacyCaseInsensitiveTargets);
         if (matchingChild) {
             current = matchingChild;
             return true;

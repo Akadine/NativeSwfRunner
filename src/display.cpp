@@ -14,11 +14,14 @@ namespace nsr {
  * conditions, which are case-sensitive. Qt's `key()` is an identity code and
  * reports letters uppercase even when `text()` is lowercase. Special keys do
  * not have printable text, so keep their numeric Qt identity for the shared
- * host-key decoder.
+ * host-key decoder. Space uses its named token because a literal blank would
+ * be trimmed before the shared decoder could map Flash key code 32.
  * @param event Physical Qt keyboard event.
  * @return A portable typed-character token or a numeric Qt key token.
  */
 static QString keyInputToken(const QKeyEvent &event) {
+    if (event.key() == Qt::Key_Space)
+        return QStringLiteral("SPACE");
     const auto text = event.text();
     if (text.size() == 1 && text.front().unicode() >= 0x20 &&
         text.front().unicode() <= 0x7e)
@@ -176,8 +179,11 @@ void QtDisplaySurface::mouseMoveEvent(QMouseEvent *event) {
 
 void QtDisplaySurface::keyPressEvent(QKeyEvent *event) {
     if (inputHandler) {
-        inputHandler("key:" + keyInputToken(*event), 0, 0, true,
-                     int(event->modifiers()));
+        // Suppress OS-generated key transitions, but preserve repeated text
+        // input so holding a printable key still repeats in focused EditText.
+        if (!event->isAutoRepeat())
+            inputHandler("key:" + keyInputToken(*event), 0, 0, true,
+                         int(event->modifiers()));
         if (hasPrintableTextInput(*event))
             inputHandler("text:" + event->text(), 0, 0, true,
                          int(event->modifiers()));
@@ -186,7 +192,7 @@ void QtDisplaySurface::keyPressEvent(QKeyEvent *event) {
 }
 
 void QtDisplaySurface::keyReleaseEvent(QKeyEvent *event) {
-    if (inputHandler)
+    if (inputHandler && !event->isAutoRepeat())
         inputHandler("key:" + keyInputToken(*event), 0, 0, false,
                      int(event->modifiers()));
     event->accept();

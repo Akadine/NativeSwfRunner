@@ -480,7 +480,8 @@ EXPECT = {
     ],
     'avm1-button-keypress-pointer-visual-demo.swf': [
         (0, [('no', 'avm1.root.keyCount', None)]),
-        ([['key:LEFT', 0, 0, True]], 0, [('=', 'avm1.root.keyCount', 1)]),
+        ([['key:LEFT', 0, 0, True], ['key:LEFT', 0, 0, True]], 0,
+         [('=', 'avm1.root.keyCount', 1)]),
     ],
     # Connect434er relies on a numeric string resolving to a frame when no matching
     # label exists. Adobe SWF 19 says strings select labels. The fixture also has a

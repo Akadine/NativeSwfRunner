@@ -441,19 +441,14 @@ void Session::advance(double seconds) {
                             "keyPress button=" + std::to_string(keyButton) +
                             " parentPath=" + keyButtonParentPath.toStdString() +
                             " parentResolved=" + std::to_string(bool(parent)));
-                    // A key press is an EDGE, not a held state: the reference desktop
-                    // frontend (../RuffleTrace/desktop/src/app.rs:283-297) emits `TextInput`
-                    // only for `ElementState::Pressed` and answers a release with `KeyUp`
-                    // alone, and `ButtonKeyCode::from_input_event` (../RuffleTrace/core/src/events.rs:822)
-                    // never maps KeyUp to a code, so a `keyPress` button handler — SnakeMania's
-                    // `pause = !pause` toggle — runs exactly once per press, and holding the key
-                    // re-fires only through the host's autorepeat (hence the reference's blinking
-                    // pause). The press-release `TextInput` the PROBE worker pairs with printable
-                    // tokens (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591) is a
-                    // protocol choice the input front marks with `InputEvent::hasTextInput`, not
-                    // an engine one. Games that need held-key state read the separate pressed-key
-                    // table through `Key.isDown` (`InputState::press/release`), which stays
-                    // independent of this handler budget.
+                    // A key press is an edge, not a held state. The Qt surface
+                    // drops OS-generated repeat transitions while preserving
+                    // repeated text input for EditText; explicit worker key
+                    // events remain separate transitions. Printable probe tokens
+                    // may also mark a release as `hasTextInput`, which is a
+                    // protocol choice (`avm1_debug_worker.rs`), not desktop
+                    // input. Games that need held-key state read the separate
+                    // pressed-key table through `Key.isDown`.
                     const auto keyPressFires =
                         event.pressed || (flash.codepoint != 0 && event.hasTextInput);
                     for (const auto &set : movie->buttonActionSets.value(keyButton)) {

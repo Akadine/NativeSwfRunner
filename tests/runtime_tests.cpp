@@ -208,6 +208,40 @@ int main(int argc, char **argv) {
                       editor.movie->takeEditableSubmission() == QStringLiteral("a"),
                   "Physical text followed by Enter must submit the typed value before clearing it");
         }
+        {
+            nsr::Session keyboard;
+            keyboard.open(QDir(argv[1]).absoluteFilePath(
+                "avm1-keypress-toggle-gui-release-swf4-demo.swf"));
+            keyboard.resume();
+            nsr::QtDisplaySurface surface;
+            surface.setInputHandler([&](const QString &type, int x, int y, bool pressed,
+                                        int modifiers) {
+                keyboard.enqueueInput({type, double(x), double(y), pressed, modifiers,
+                                       !type.startsWith(QStringLiteral("key:"))});
+                keyboard.advance(0.);
+            });
+            QKeyEvent spaceDown(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier,
+                                QStringLiteral(" "));
+            QCoreApplication::sendEvent(&surface, &spaceDown);
+            const auto firstSpaceAction = keyboard.avm1GlobalProperty("toggleCount");
+            check(std::get_if<double>(&firstSpaceAction) &&
+                      std::get<double>(firstSpaceAction) == 1.,
+                  "A physical Space press did not reach its SWF keyPress handler");
+            QKeyEvent spaceRepeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier,
+                                  QStringLiteral(" "), true);
+            QKeyEvent repeatRelease(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier,
+                                    QStringLiteral(" "), true);
+            QCoreApplication::sendEvent(&surface, &repeatRelease);
+            QCoreApplication::sendEvent(&surface, &spaceRepeat);
+            QCoreApplication::sendEvent(&surface, &repeatRelease);
+            QKeyEvent spaceUp(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier,
+                              QStringLiteral(" "));
+            QCoreApplication::sendEvent(&surface, &spaceUp);
+            const auto repeatedSpaceAction = keyboard.avm1GlobalProperty("toggleCount");
+            check(std::get_if<double>(&repeatedSpaceAction) &&
+                      std::get<double>(repeatedSpaceAction) == 1.,
+                  "OS Space auto-repeat re-fired a one-shot SWF keyPress action");
+        }
         check(nsr::workerNextDispatch(false, false, 0., 26., 1., false, false) ==
                   nsr::WorkerDispatch::None &&
                   nsr::workerNextDispatch(false, false, .25, 26., 1., false, false) ==
@@ -352,6 +386,70 @@ int main(int argc, char **argv) {
                   nsr::workerGuiScaleFactor(3.) == 2.25 &&
                   nsr::workerGuiScaleFactor(std::numeric_limits<double>::quiet_NaN()) == 1.,
               "The live GUI must follow display density without rendering to the full widget size");
+        {
+            nsr::QtDisplaySurface surface;
+            QStringList keyboardEvents;
+            surface.setInputHandler([&keyboardEvents](const QString &type, int, int,
+                                                       bool pressed, int) {
+                keyboardEvents.push_back(type + (pressed ? QStringLiteral(":down")
+                                                         : QStringLiteral(":up")));
+            });
+            QKeyEvent spaceDown(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier,
+                                QStringLiteral(" "));
+            QCoreApplication::sendEvent(&surface, &spaceDown);
+            QKeyEvent spaceRepeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier,
+                                  QStringLiteral(" "), true);
+            QCoreApplication::sendEvent(&surface, &spaceRepeat);
+            QKeyEvent repeatRelease(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier,
+                                    QStringLiteral(" "), true);
+            QCoreApplication::sendEvent(&surface, &repeatRelease);
+            QKeyEvent spaceUp(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier,
+                              QStringLiteral(" "));
+            QCoreApplication::sendEvent(&surface, &spaceUp);
+            check(keyboardEvents == QStringList{
+                      QStringLiteral("key:SPACE:down"), QStringLiteral("text: :down"),
+                      QStringLiteral("text: :down"), QStringLiteral("key:SPACE:up")},
+                  "The GUI did not map Space or preserve text while suppressing key auto-repeat");
+        }
+        {
+            auto parent = std::make_shared<nsr::AvmObject>();
+            auto farther = std::make_shared<nsr::AvmObject>();
+            auto nearer = std::make_shared<nsr::AvmObject>();
+            farther->set("name", QStringLiteral("twin"));
+            farther->set("depth", 5.);
+            farther->set("__timelinePlaced", true);
+            nearer->set("name", QStringLiteral("twin"));
+            nearer->set("depth", 1.);
+            nearer->set("__timelinePlaced", true);
+            parent->addChild(farther);
+            parent->addChild(nearer);
+            check(parent->targetChildByName(QStringLiteral("twin")) == nearer &&
+                      parent->targetChildByName(QStringLiteral("twin")) == nearer,
+                  "Cached AVM1 target lookup did not retain the lowest-depth duplicate");
+            nearer->set("name", QStringLiteral("renamed"));
+            check(parent->targetChildByName(QStringLiteral("twin")) == farther &&
+                      parent->targetChildByName(QStringLiteral("renamed")) == nearer,
+                  "Cached AVM1 target lookup did not invalidate after a child rename");
+            nearer->set("name", QStringLiteral("twin"));
+            farther->set("depth", 0.);
+            check(parent->targetChildByName(QStringLiteral("twin")) == farther,
+                  "Cached AVM1 target lookup did not invalidate after a depth change");
+            farther->set("__timelinePlaced", false);
+            check(parent->targetChildByName(QStringLiteral("twin")) == nearer,
+                  "Cached AVM1 target lookup retained a no-longer-placed child");
+            farther->set("__timelinePlaced", true);
+            auto newChild = std::make_shared<nsr::AvmObject>();
+            newChild->set("name", QStringLiteral("twin"));
+            newChild->set("depth", -1.);
+            newChild->set("__timelinePlaced", true);
+            parent->addChild(newChild);
+            check(parent->targetChildByName(QStringLiteral("twin")) == newChild &&
+                      parent->targetChildByName(QStringLiteral("TWIN"), true) == newChild,
+                  "Cached AVM1 target lookup did not invalidate after insertion or fold legacy case");
+            parent->removeChild(newChild);
+            check(parent->targetChildByName(QStringLiteral("twin")) == farther,
+                  "Cached AVM1 target lookup did not invalidate after removal");
+        }
         {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),
@@ -2025,23 +2123,23 @@ int main(int argc, char **argv) {
             auto stringAbc = abc;
             stringAbc.names.resize(2);
             stringAbc.names[1] = "trim";
-            stringAbc.strings = {QString(), QString("  Bubble Tanks  ")};
+            stringAbc.strings = {QString(), QString("  This is a Test  ")};
             nsr::Avm2Interpreter stringInterpreter(stringAbc);
             nsr::Body stringBody;
             stringBody.locals = 1;
             stringBody.code = QByteArray::fromHex("2c0146010048");
-            check(nsr::avmString(stringInterpreter.run(stringBody)) == "Bubble Tanks",
+            check(nsr::avmString(stringInterpreter.run(stringBody)) == "This is a Test",
                   "String trim method failed");
             auto stringBuiltins = abc;
             stringBuiltins.names.resize(2);
             stringBuiltins.names[1] = "concat";
-            stringBuiltins.strings = {QString(), QString("Bubble"), QString(" Tanks")};
+            stringBuiltins.strings = {QString(), QString("This is"), QString(" a Test")};
             nsr::Avm2Interpreter stringBuiltinInterpreter(stringBuiltins);
             nsr::Body concatBody;
             concatBody.locals = 1;
-            // "Bubble".concat(" Tanks")
+            // "This is".concat(" a Test")
             concatBody.code = QByteArray::fromHex("2c012c0246010148");
-            check(nsr::avmString(stringBuiltinInterpreter.run(concatBody)) == "Bubble Tanks",
+            check(nsr::avmString(stringBuiltinInterpreter.run(concatBody)) == "This is a Test",
                   "String concat method failed");
             auto startsWith = stringBuiltins;
             startsWith.names[1] = "startsWith";
@@ -2115,34 +2213,34 @@ int main(int argc, char **argv) {
             textBody.locals = 1;
             textBody.code = QByteArray::fromHex("644a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
-            textField->set("text", QString("Bubble Tanks"));
+            textField->set("text", QString("This is a Test"));
             textField->set("maxChars", 5.);
-            textField->set("restrict", QString("BubbleTanks "));
+            textField->set("restrict", QString("This is a Test!"));
             textField->set("displayAsPassword", true);
-            textField->set("text", QString("Bubble Tanks!"));
-            check(nsr::avmString(textField->get("text")) == "Bubbl" &&
+            textField->set("text", QString("This is a Test!"));
+            check(nsr::avmString(textField->get("text")) == "This " &&
                       nsr::avmString(textField->get("displayText")) == "*****",
                   "TextField editing restrictions failed");
             textField->set("displayAsPassword", false);
             textField->set("maxChars", 0.);
             textField->set("restrict", std::monostate{});
-            textField->set("text", QString("Bubble Tanks"));
+            textField->set("text", QString("This is a Test"));
             nsr::avmCall(textField->get("setFocus"), {});
             check(nsr::avmTruthy(textField->get("focused")), "TextField focus failed");
-            textField->set("text", QString("Bubble Tanks"));
-            check(nsr::avmNumber(textField->get("textWidth")) == 96. &&
+            textField->set("text", QString("This is a Test"));
+            check(nsr::avmNumber(textField->get("textWidth")) == 112. &&
                       nsr::avmNumber(textField->get("textHeight")) == 16.,
                   "TextField metrics failed");
             nsr::avmCall(textField->get("render"), {});
             check(nsr::avmTruthy(textField->get("rendered")) &&
-                      nsr::avmString(textField->get("renderedText")) == "Bubble Tanks",
+                      nsr::avmString(textField->get("renderedText")) == "This is a Test",
                   "TextField rendering state failed");
             nsr::avmCall(textField->get("setSelection"), {1., 6.});
-            check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
+            check(nsr::avmString(textField->get("text")) == "This is a Test" &&
                       textField->contains("appendText") && textField->contains("setTextFormat") &&
                       textField->contains("defaultTextFormat") &&
                       textField->contains("replaceSelectedText") &&
-                      nsr::avmNumber(nsr::avmCall(textField->get("getLineLength"), {0.})) == 12. &&
+                      nsr::avmNumber(nsr::avmCall(textField->get("getLineLength"), {0.})) == 14. &&
                       nsr::avmNumber(textField->get("selectionEndIndex")) == 6.,
                   "TextField builtin construction failed");
             textAbc.names[1] = "flash.text::TextFormat";
@@ -10766,7 +10864,7 @@ int main(int argc, char **argv) {
                   !s.movie->render(0, {650, 550}).isNull(),
               "Missing embedded font glyph did not use text fallback safely");
         s.open(dir + "/edit-text-demo.swf");
-        check(s.movie->textContent.value(31) == "Bubble Tanks" &&
+        check(s.movie->textContent.value(31) == "This is a Test" &&
                   !s.movie->warnings.join(" ").contains("EditText rendering"),
               "Editable text fixture content was not extracted");
         check(s.movie->editableTextAtPoint(0, {110, 110}, {650, 550}) == 31,
@@ -10931,29 +11029,29 @@ int main(int argc, char **argv) {
         // its named token (`key:8` is a typed `8`, `key:13` answers no code at all).
         s.enqueueInput({"key:!", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Bubble Tanks!",
+        check(s.movie->textContent.value(31) == "This is a Test!",
               "Editable text did not accept printable focused input");
         s.enqueueInput({"key:BACKSPACE", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Bubble Tanks",
+        check(s.movie->textContent.value(31) == "This is a Test",
               "Editable text backspace did not update content");
         s.enqueueInput({"key:LEFT", 0, 0, true});
         s.enqueueInput({"key:BACKSPACE", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Bubble Tans",
+        check(s.movie->textContent.value(31) == "This is a Tet",
               "Editable text cursor navigation did not affect backspace");
         s.enqueueInput({"key:END", 0, 0, true});
         s.enqueueInput({"key:INSERT", 0, 0, true});
         s.enqueueInput({"key:!", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Bubble Tans!",
+        check(s.movie->textContent.value(31) == "This is a Tet!",
               "Editable text insert mode did not overwrite at the cursor");
         s.enqueueInput({"key:HOME", 0, 0, true});
         s.enqueueInput({"key:RIGHT", 0, 0, true, 0x02000000});
         s.enqueueInput({"key:Y", 0, 0, true});
         s.advance(0.0);
         const auto shiftedEditText = s.movie->textContent.value(31);
-        check(shiftedEditText == "Yubble Tans!",
+        check(shiftedEditText == "Yhis is a Tet!",
               qPrintable(QStringLiteral("Editable text Shift selection did not replace the "
                                          "selected range: %1")
                              .arg(shiftedEditText)));
@@ -10973,7 +11071,7 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mouse", 110, 110, true});
         s.enqueueInput({"text:é界", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Bubble Tanksé界",
+        check(s.movie->textContent.value(31) == "This is a Testé界",
               "Editable text payload input did not preserve Unicode content");
         s.open(dir + "/edit-text-multiline-demo.swf");
         check(s.movie->editableTextMultiline.value(32),
@@ -11383,6 +11481,12 @@ int main(int argc, char **argv) {
         check(std::get_if<double>(&pointerVisualKeyCount) &&
                   std::get<double>(pointerVisualKeyCount) == 1.,
               "A keyPress action on the placed button did not run");
+        s.enqueueInput({"key:LEFT", 0, 0, true});
+        s.advance(0.0);
+        const auto repeatedPointerVisualKeyCount = s.avm1GlobalProperty("keyCount");
+        check(std::get_if<double>(&repeatedPointerVisualKeyCount) &&
+                  std::get<double>(repeatedPointerVisualKeyCount) == 1.,
+              "A repeated KeyDown re-fired a keyPress action before KeyUp");
         check(s.pointerButtonTarget == 0 && s.movie->buttonVisualState(132) == 1,
               "A keyboard keyPress changed a pointer-idle button to its Over visual state");
         check(s.movie->render(s.tick, {650, 550}).pixelColor(60, 60) == pointerVisualUpColor,
