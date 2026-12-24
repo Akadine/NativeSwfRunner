@@ -7898,6 +7898,25 @@ fresh_transform_tags = (
     swf(movie(fresh_transform_tags, frames=3), version=4))
 
 
+# AVM1 script-set translation is stored in twips, whose signed 32-bit range is
+# much wider than a signed 16.16 pixel value. A clip moved beyond +/-1638.4 px
+# must keep that coordinate when a later GetProperty reads its _x/_y.
+wide_translation_sprite = tag(39, u16(103) + u16(1) + tag(1) + tag(0))
+wide_translation_actions = (
+    avm1_set_property('/probe', 0, -1852) +
+    avm1_set_property('/probe', 1, -1900) +
+    avm1_push_string('wideX') + avm1_push_string('/probe') +
+    avm1_push_property_index(0) + bytes([0x22, 0x1d]) +
+    avm1_push_string('wideY') + avm1_push_string('/probe') +
+    avm1_push_property_index(1) + bytes([0x22, 0x1d]))
+wide_translation_tags = (
+    wide_translation_sprite +
+    swf_builder.addPlaceObject2(1, 103, x=0, y=0, name='probe') +
+    doAction(wide_translation_actions) + tag(1))
+(out/'avm1-wide-script-translation-swf4-demo.swf').write_bytes(
+    swf(movie(wide_translation_tags), version=4))
+
+
 # `_xmouse`/`_ymouse` are the current stage pointer mapped into a clip's local
 # coordinates. The child is translated 100x50 and scaled 2x horizontally, so
 # a stage pointer at 300x200 must read as 100x150 inside it.

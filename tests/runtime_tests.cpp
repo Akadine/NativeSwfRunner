@@ -5986,6 +5986,15 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&currentFrameProperty) &&
                   std::get<double>(currentFrameProperty) == 1.,
               "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
+        nsr::Session wideTranslationSession;
+        wideTranslationSession.open(
+            dir + "/avm1-wide-script-translation-swf4-demo.swf");
+        check(wideTranslationSession.playable &&
+                  std::abs(nsr::avmNumber(
+                      wideTranslationSession.avm1GlobalProperty("wideX")) + 1852.) < .001 &&
+                  std::abs(nsr::avmNumber(
+                      wideTranslationSession.avm1GlobalProperty("wideY")) + 1900.) < .001,
+              "AVM1 script-set _x/_y translations outside the signed 16.16 range were clipped");
         nsr::Session mousePosition;
         mousePosition.open(dir + "/avm1-mouse-position-swf4-demo.swf");
         mousePosition.resolution = {650, 550};

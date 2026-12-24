@@ -251,13 +251,23 @@ inline void syncDisplayMatrixCache(const AvmObjectPtr &instance, const QString &
                                                : std::trunc(scaled));
     };
     // The reference's translation terms are `Twips`, an integer count of twips,
-    // so a script write lands on the twip grid before it is composed.
+    // so a script write lands on the twip grid before it is composed. Keep the
+    // cached 16.16-twip value wide: its valid signed-32-bit twip range is larger
+    // than a signed-32-bit 16.16 value, and clipping it at that smaller range
+    // makes distant offstage clips read back as +/-1638.4 px.
+    const auto rememberTranslation = [&instance](const QString &name,
+                                                  double pixels) {
+        const auto rawTwips = std::isfinite(pixels) ? pixels * 20. : 0.;
+        const auto twips = std::clamp(std::round(rawTwips),
+                                      double(INT32_MIN), double(INT32_MAX));
+        instance->set(name, twips * 65536.);
+    };
     if (property == QLatin1String("x")) {
-        remember("__matrixTx", std::isfinite(number("x")) ? std::llround(number("x") * 20.) : 0.);
+        rememberTranslation("__matrixTx", number("x"));
         return;
     }
     if (property == QLatin1String("y")) {
-        remember("__matrixTy", std::isfinite(number("y")) ? std::llround(number("y") * 20.) : 0.);
+        rememberTranslation("__matrixTy", number("y"));
         return;
     }
     // The scale/rotation setters recompose from the decomposition of the matrix

@@ -36,17 +36,31 @@ field leaves all 65,724 normalized rows identical. No trace normalization
 change was made because erasing generated instance identities could hide a
 real target change.
 
-An explicit second worker `key:SPACE` (sent 15 frames after the first, without
-KeyUp) does produce a separate state difference: NSR `exp=40`, Ruffle `exp=20`.
-Its `first_div=49` is still only the generated target-name offset; after
-removing target names, the first opcode/offset/stack mismatch is row 149
-(`NSR: 0x96`, `Ruffle: 0x81`). Ruffle visits two additional unnamed map-child
-frame-action pairs before the shared `map.man` action. At that dump the root
-also differs in `frameEntries` (4 vs 6) and `clipPlayingAtExecPass` (1 vs 0),
-so `first_div` is not evidence that the key handler itself diverged. Qt now
-forwards OS repeat transitions as Ruffle does. The worker route is not an exact
-physical-repeat sequence: it sends a second KeyDown without the auto-repeat
-KeyUp/KeyDown pair. That worker-state difference remains recorded separately.
+The longer idle and repeat probes found the actual behavior mismatch behind
+the apparently name-only `first_div`. Before the fix, after stripping only
+`target=` from the normalized rows, idle-15 first diverged at row 139349:
+NSR's sprite-95 collision action entered the score branch while Ruffle moved
+to the next clip action. Its
+`GetProperty("/map/b", _x/_y)` reads had both collapsed to `-1638.4`: the game
+had moved `b` to approximately `(-1851.95,-1714.5)`, but
+`syncDisplayMatrixCache` saturated the 16.16-twip cache to a signed 32-bit
+value. The collision script therefore saw zero distance and awarded another
+10 points each time it revisited the check. The trace's raw `first_div=0`
+remains an unnamed-instance target-path offset, not this branch mismatch.
+
+Translation caches now preserve the entire signed 32-bit SWF twip range while
+the matrix's linear terms remain signed 16.16. The generated
+`avm1-wide-script-translation-swf4-demo.swf` sets `_x=-1852` and `_y=-1900`
+then reads them with `GetProperty`; before the fix NSR returned `-1638.4` for
+both while Ruffle returned the authored values, and both engines now pass.
+After the fix, `up-space-idle-watch.probe` keeps `exp=20` from the first hit
+through 120 idle frames, and the explicit second-KeyDown route also stays at
+20 in both engines. The first-space, idle, and repeat traces have identical
+offset/opcode/stack rows after removing only target paths; the target-aware
+`first_div` is retained so path differences are not hidden.
+The broad scalar report still shows root `frameEntries=4/6` and
+`clipPlayingAtExecPass=1/0`; this separate state residue does not reintroduce
+the score branch or a targetless opcode-stream difference.
 
 The playback slowdown was in repeated AVM1 target resolution. A Debug profile
 of the active map measured 793 `GetProperty` dispatches at 313,599 µs in one
@@ -65,9 +79,11 @@ frame, and placement path and clears with button/asset invalidation.
 Runtime coverage checks duplicate-depth selection, rename, depth and placement
 changes, insertion/removal, and case-insensitive lookup. Existing generated
 fixtures continue to pin dynamic `_width` changes and nested duplicate-target
-writes. Final runtime-test, full dual-engine fixture-sweep, and diagnostics/
-scalars-off Release build results are recorded in `TODO.txt`; Release fixture
-tests are intentionally omitted.
+writes. The new wide-translation fixture covers out-of-range script-set `_x`/
+`_y` readback. Validation: runtime-tests pass 2,745 assertions, Debug CTest
+passes 4/4, and the full fixture sweep passes 148 fixtures × 2 engines with
+zero failures. Release `native-swf-runner` and `runtime-tests` targets rebuilt
+in `build/` with diagnostics/scalars off; Release fixture tests are omitted.
 
 ## 2026-12-23: retain FrameLabel aliases for AVM1 ActionCall
 

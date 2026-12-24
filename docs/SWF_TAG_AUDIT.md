@@ -98,7 +98,10 @@ shape ordering or mask composition to patch this title.
 - AVM1 `ActionSetProperty` is an action record rather than a SWF tag; its
   `_name` property ID is listed in Adobe's `docs/swf-spec-19.txt` property
   table. Runtime name rebinding is covered by
-  `avm1-setproperty-rename-target-demo.swf` and documented in `AVM1_AVM2.md`.
+  `avm1-setproperty-rename-target-demo.swf`. Script-written `_x`/`_y` values
+  retain the full signed 32-bit twip range, pinned by
+  `avm1-wide-script-translation-swf4-demo.swf`; both behaviors are documented
+  in `AVM1_AVM2.md`.
 
 - AVM1 `ActionGotoFrame2` (0x9F) is also an action record, not a SWF tag.
   Adobe's SWF 4 action model allows the popped target to be a frame number or

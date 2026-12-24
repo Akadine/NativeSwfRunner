@@ -170,6 +170,14 @@ inverts the clip's full placement chain, including parent translation, scale,
 and rotation. `avm1-mouse-position-swf4-demo.swf` pins root coordinates and a
 translated, horizontally scaled child; absent pointer input reads as zero.
 
+Script writes to `_x`/`_y` are rounded to the nearest SWF twip and then
+reflected in the cached translation used by `GetProperty` and matrix
+composition. Unlike the linear matrix terms, translation is a signed 32-bit
+twip coordinate; its cached 16.16-twip value must not be clamped to a signed
+32-bit fixed-point value (which would cap positions at +/-1638.4 px).
+`avm1-wide-script-translation-swf4-demo.swf` sets `_x=-1852` and `_y=-1900`
+and reads both back through `GetProperty`.
+
 Adobe defines `ToggleQuality` (0x08) as an operandless stage switch
 (`swf-spec-19.txt` lines 1824–1827). NSR starts at High. A press in
 `avm1-button-toggle-quality-demo.swf` selects Low immediately, release keeps

@@ -15,6 +15,9 @@ EXPECT = {
     'avm1-loadmovie-target-clip-swf5-demo.swf': [
         (2, [('=', 'avm1.clip._root.clip.childCount', 1)]),
     ],
+    'avm1-wide-script-translation-swf4-demo.swf': [
+        (0, [('=', 'avm1.root.wideX', -1852), ('=', 'avm1.root.wideY', -1900)]),
+    ],
     'avm1-function2-suppress-arguments-demo.swf': [
         (0, [('=', 'avm1.root.afterFlagProbe', 1)]),
     ],

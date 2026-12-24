@@ -197,16 +197,37 @@ where Ruffle reports `_root.instance209`, followed by `instance207` vs `instance
 `target=` field leaves all 65,724 opcode/offset/stack rows identical. Do not erase target names from the normalizer;
 those names can be used by ActionScript paths.
 
-The follow-up `repeat-firstdiv.probe` starts tracing immediately before a second explicit `key:SPACE` down, 15 frames
-after the first. `first_div=49` again points at the instance-name offset; stripping only target names exposes a later
-first opcode/offset/stack mismatch at row 149 (`0x96` in NSR vs `0x81` in Ruffle), as Ruffle visits two additional
-unnamed map-child frame-action pairs before `map.man`. At this dump NSR/Ruffle report `exp=40/20`,
-`frameEntries=4/6`, and `clipPlayingAtExecPass=1/0`. This is a separate explicit-worker-repeat state difference,
-not the cause indicated by `first_div`; its bare second KeyDown is not the physical Qt repeat sequence, which includes
-auto-repeat-marked release/press events.
+The longer `up-space-idle-firstdiv.probe` records a `first_div=0` for each
+post-Space window. It is still only a generated target-name offset: the
+first-space window begins `_root.instance207` vs `_root.instance208`, and the
+idle windows begin `_root.instance208` vs `_root.instance209`; these are the
+same unnamed placements in each aligned action stream. Before the fix,
+removing only the `target=` field exposed an extra collision-score branch in
+NSR at row 139349: NSR ran sprite 95's offset-365 `Push` in the `exp += 10`
+block while Ruffle moved to the next clip action at offset 0. The check reads
+`/map/b`'s `_x` and `_y`; after the game moved that clip offstage to about
+`(-1851.95,-1714.5)`,
+`syncDisplayMatrixCache` had clamped its cached 16.16-twip translation to
+signed 32-bit, making both reads `-1638.4`. That false zero-distance collision
+re-awarded points on later frames.
 
-The user route's first Space press changes `exp` 0→20 in both engines; holding it for nine more frames without another
-key event leaves 20. The GUI bug was that a physical Space key supplied a blank token that the host-key decoder trimmed.
+Translation is an integer signed-32-bit SWF twip coordinate, not a signed
+32-bit 16.16 value. The matrix cache now stores the 16.16-twip representation
+wide enough to preserve that range. The generated SWF 4
+`avm1-wide-script-translation-swf4-demo.swf` was Ruffle-green and failed on
+NSR before the fix (`-1638.4` instead of `-1852/-1900`); it passes in both
+engines now. With the title route, one Space followed by 120 idle frames stays
+at `exp=20` in both engines. The explicit second KeyDown route also stays at
+`exp=20` in both. Removing only target names leaves all offset/opcode/stack
+rows identical in the traced first-space, idle, and repeat windows; the
+displayed `first_div` remains name-only, so names are retained in the normal
+target-aware comparison. The broad scalar report still shows the separate
+root values `frameEntries=4/6` and `clipPlayingAtExecPass=1/0`; those remain a
+distinct state-parity question, not the score-loop cause or a targetless
+opcode-stream difference.
+
+The user's first Space press changes `exp` 0→20 in both engines. The GUI bug was that a physical Space key supplied a
+blank token that the host-key decoder trimmed.
 NSR now maps it to `SPACE`, and the Qt surface forwards OS auto-repeat key transitions and their separate printable
 text input, matching Ruffle Desktop. A generated SWF 4 Space-keypress fixture exercises that Qt input path in
 `runtime-tests`.
