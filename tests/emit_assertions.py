@@ -566,6 +566,9 @@ EXPECT = {
     'avm1-placement-before-root-action-demo.swf': [
         (2, [('=', 'avm1.clip._root.x', 21.0)]),
     ],
+    'avm1-root-fresh-nested-entry-order-demo.swf': [
+        (2, [('=', 'avm1.root.order', 12.0)]),
+    ],
     'avm1-startup-mixed-tag-order-demo.swf': [
         (0, [('=', 'avm1.clip._root.after.currentFrame', 2.0)]),
     ],

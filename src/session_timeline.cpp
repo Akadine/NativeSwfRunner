@@ -2803,6 +2803,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto entryOwner = std::get_if<AvmObjectPtr>(&entryOwnerValue);
                 const bool freshRootPlacement = entry.childEntry && entryOwner &&
                                                 *entryOwner == rootObject;
+                const bool topLevelEntry = entryOwner && *entryOwner == rootObject;
                 // A newly placed child in a loaded level enters from its
                 // PlaceObject tag while that level's root is running inside
                 // the player's global clip pass. Host-root placements retain
@@ -2826,7 +2827,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (entryParent && *entryParent == rootObject &&
                     rootPlacementBirth == rootFrameIndex && rootPlacementTagOrder != 0 &&
                     !rootScriptOrders.isEmpty()) {
-                    deferred.afterPlayerPass = true;
+                    // A newly placed top-level child waits until after the root's
+                    // DoAction, but a nested child belongs in the player's clip-list
+                    // order so it stays ahead of older sibling entries.
+                    deferred.afterPlayerPass = topLevelEntry;
                     deferred.frameTagOrder = rootPlacementTagOrder;
                     deferred.rootPlacementBirth = rootPlacementBirth;
                     deferred.rootPlacementTagOrder = rootPlacementTagOrder;

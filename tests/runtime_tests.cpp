@@ -7860,6 +7860,14 @@ int main(int argc, char **argv) {
         check(s.playable && placementActionOrder && *placementActionOrder &&
                   nsr::avmNumber((*placementActionOrder)->get("x")) == 21.,
               "A placed clip's frame-1 entry authored before a root DoAction ran after the root action");
+        s.open(dir + "/avm1-root-fresh-nested-entry-order-demo.swf");
+        s.advance(2. / s.movie->swf.fps);
+        const auto freshNestedOrderValue = s.avm1GlobalProperty("_root");
+        const auto freshNestedOrderRoot =
+            std::get_if<nsr::AvmObjectPtr>(&freshNestedOrderValue);
+        check(s.playable && freshNestedOrderRoot && *freshNestedOrderRoot &&
+                  nsr::avmNumber((*freshNestedOrderRoot)->get("order")) == 12.,
+              "A new nested clip's frame-1 entry ran after an older sibling's frame entry");
         s.speed = rootActionOrderSpeed;
         // The next-frame seek variant of the seeked-placement entry rung (cf23): the container's
         // frame-3 seek re-enters `m`'s placing frame and the placement pass re-places the REMOVED

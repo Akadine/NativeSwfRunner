@@ -189,6 +189,19 @@ After the fix, the seeded trace reports `verdict=MATCH` and `first_div=None`; th
 `score=1` on both engines (starting at 4 lives). The `avm1-action-call-demo` runtime fixture now includes two labels on one
 frame to prevent this regression.
 
+## `8970onsen.swf` root-entry trace
+
+Use `debug-tmp/duel-audit/onsen/start-entry-order.probe` to click Start and compare the aligned root-frame windows.
+The root-22 window now matches after keeping a nested fresh child's first-frame entry in the normal player pass instead
+of deferring it behind an older sibling. `avm1-root-fresh-nested-entry-order-demo.swf` pins the ordering with a root
+scalar (`order=12`) and runs in the dual-engine fixture suite.
+
+The next window is still divergent: at root 23, `first_div=190` (zero-based, normalized), where NSR enters
+`_root.instance17` while Ruffle first enters `_root.tama100`; Ruffle then enters `yuge` and `instance18`. This is a
+separate top-level placement/player-list ordering issue and is not claimed fixed by the nested-entry change. The raw
+route report is `debug-tmp/duel-audit/onsen/duel-root-entry-final.probe.txt`; rerun the same route after a
+change because later frames can expose a new first divergence even when an earlier window matches.
+
 ## Digininja first-lemon route
 
 Use `debug-tmp/duel-audit/digininja/first-up-space.probe` for Play, Up for five frames, Up release, Space, then the

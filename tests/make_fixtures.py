@@ -4812,6 +4812,38 @@ ordered_action_root_tags = (
     doAction(append_root_x(1)) + tag(1))
 (out/'avm1-placement-before-root-action-demo.swf').write_bytes(
     swf(movie(ordered_action_root_tags, frames=2)))
+# A fresh root placement creates a nested child while an older sibling enters
+# frame 2 on the next tick. The root variable records their entry order.
+def append_root_order_digit(digit):
+    return (avm1_long_action(0x8b, b'/\0') +
+            avm1_push_string('order') + avm1_push_s32(10) +
+            avm1_push_string('order') + bytes([0x1c, 0x0c]) +
+            avm1_push_s32(digit) + bytes([0x0a, 0x1d]) +
+            avm1_long_action(0x8b, b'\0'))
+goto_nested_order_child = tag(
+    39, u16(525) + u16(1) +
+    doAction(append_root_order_digit(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_nested_order_old = tag(
+    39, u16(526) + u16(2) +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_nested_order_parent = tag(
+    39, u16(527) + u16(1) +
+    tag(26, bytes([38]) + u16(0) + u16(525) + matrix(0, 0) + b'c\0') +
+    tag(1) + tag(0))
+goto_nested_order_movie = (
+    order_shapes + goto_nested_order_child + goto_nested_order_old +
+    goto_nested_order_parent +
+    tag(26, bytes([38]) + u16(0) + u16(526) + matrix(0, 0) + b'old\0') +
+    tag(1) +
+    doAction(avm1_push_string('order') + avm1_push_s32(0) + bytes([0x1d]) +
+             avm1_long_action(0x8b, b'/old\0') +
+             avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+             avm1_long_action(0x8b, b'\0')) +
+    tag(26, bytes([38]) + u16(1) + u16(527) + matrix(0, 0) + b'p\0') + tag(1) +
+    tag(1))
+(out/'avm1-root-fresh-nested-entry-order-demo.swf').write_bytes(
+    swf(movie(goto_nested_order_movie, frames=3)))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets
