@@ -10,6 +10,7 @@
 #include <QImage>
 #include <QJsonObject>
 #include <QMap>
+#include <QMultiMap>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -340,7 +341,10 @@ struct Timeline {
     // refresh can tell an explicit removal from a placement that was merely never carried in.
     QMap<uint64_t, QSet<uint16_t>> removedDepths;
     QMap<uint64_t, QVector<TimelineSoundCue>> frameSounds;
-    QMap<uint64_t, QString> labels;
+    // A frame may have several FrameLabel aliases (e.g. bugz's `check` and
+    // `loop` labels on frame 2). Keep each alias so ActionCall/GotoLabel can
+    // resolve any authored name on that frame.
+    QMultiMap<uint64_t, QString> labels;
     QMap<uint64_t, QColor> backgroundFrames;
     QSet<uint64_t> anchors;
     QMap<uint64_t, QVector<QByteArray>> frameScripts;

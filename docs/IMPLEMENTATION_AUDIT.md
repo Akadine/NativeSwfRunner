@@ -1,5 +1,33 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-23: retain FrameLabel aliases for AVM1 ActionCall
+
+The seeded `bugz.swf` duel exposed a missed collision check: after Play Again,
+Ruffle's opcode trace entered `_root.instance18`'s frame-2 `check` actions, but
+NSR returned from `ActionCall` without running them. A focused trace enabled
+before the input first diverged at normalized row 723. The SWF places both
+`check` and `loop` FrameLabels on that same frame; `Timeline.labels` was a
+single-value `QMap`, so parsing the second label replaced the first and the
+call to `check` resolved as a no-op. This also changed later random-draw
+ordering and left the hit's life counter unchanged.
+
+`Timeline.labels` is now a `QMultiMap`, preserving all frame-label aliases for
+the existing case-sensitive/case-insensitive lookup rules. Opt-in AVM1 tracing
+reports unresolved `ActionCall` labels with the target timeline and available
+labels. The existing SWF 4 `avm1-action-call-demo.swf` fixture now gives its
+helper frame both `sub` and `sub-alias` labels and pins both lookups, while its
+existing `call("sub")` action proves the original alias still executes.
+
+On the seed-13 Bugz route, both engines now match the full normalized opcode
+trace (`first_div=None`). Hitting the red enemy at `(400,364)` changes lives
+from 4 to 3 and score from 0 to 1 in both engines; the bug and enemy positions
+also match at the following dump. This confirms the initial seed was not the
+cause: the overwritten label skipped a script branch and its random draws.
+
+Validation: runtime-tests pass 2,732 assertions. The full Debug scalar fixture
+sweep and Release build results are recorded in `TODO.txt`; Release fixture
+tests are intentionally omitted because scalars are compiled out.
+
 ## 2026-12-23: reset transforms on fresh timeline placements
 
 The reported `aa_s2.swf` fish and `aa_s3.swf` squirrel were offstage after a

@@ -57,6 +57,11 @@ ruffle = RUFFLE_AVM1_RNG_SEED=123456
 These are separate engine-specific variables; setting only one does not seed the other. Other trace and logging switches can be
 added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
 
+A shared seed pins the starting AVM1 generator state; it does not force the same random sequence if the engines execute a
+different number of `RandomNumber` actions. When seeded behavior differs, compare `avm1.player.rng_draw_count` and the
+normalized opcode trace before concluding that one worker ignored its seed. The shared-seed fixture confirms both seed
+variables produce the same initial draws.
+
 ### AVM1 quality comparisons
 
 Both the probe runner and `tests/fixture_tests.py` accept `NSR_BINARY` as an
@@ -166,6 +171,23 @@ python3 debug-tmp/PythonTools/probe_runner.py \
 ```
 
 For routes that include `dump`, add `--keep-going` if the expected state difference should not stop the route before the screenshot. Route keys are literal; `[poll]` keys must match the exact worker scalar names. The runner normally stops after the first shared scalar mismatch, or the first trace mismatch, unless `--keep-going` is set.
+
+## `first_div` and the Bugz collision probe
+
+`tracecmp` reports `first_div` as the **zero-based index** of the first differing normalized opcode row. It is meaningful only
+when both traces start from the same route phase; starting at worker startup can report an unrelated first-row difference
+because Ruffle primes a frame before `ready` while NSR does not. Enable tracing before the input being investigated.
+
+For `SWF GAMES/Old Swf Games/bugz.swf`, use the seed-13 route in
+`debug-tmp/duel-audit/bugz/bugz-hit-second.probe` to start with Play Again, move to a red enemy, and poll `lives`/`score`.
+The same route can be traced with `debug-tmp/duel-audit/bugz/bugz-first-div-input.probe`. Before the fix, that route's
+`first_div=723` followed an `ActionCall` (`0x9e`) on `_root.instance18`: Ruffle ran the frame-2 `check` actions, while NSR
+ended the caller script. The SWF puts `check` and `loop` labels on the same frame; NSR's single-value-per-frame label map
+overwrote `check` with `loop`, so the collision check became a no-op. `Timeline.labels` now retains every label alias.
+
+After the fix, the seeded trace reports `verdict=MATCH` and `first_div=None`; the red-enemy route reports `lives=3` and
+`score=1` on both engines (starting at 4 lives). The `avm1-action-call-demo` runtime fixture now includes two labels on one
+frame to prevent this regression.
 
 ## RabbitKiller external-level probe
 

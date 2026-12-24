@@ -8149,6 +8149,7 @@ call_helper_sprite = (tag(39, u16(92) + u16(4) +
     doAction(call_helper_frame1) +
     tag(1) +
     tag(43, b'sub\0') +
+    tag(43, b'sub-alias\0') +
     doAction(call_helper_frame2) +
     tag(1) +
     doAction(call_helper_frame3) +

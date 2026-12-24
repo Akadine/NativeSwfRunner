@@ -18,7 +18,7 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 
 | Switch | Value | What it prints | Site |
 | --- | --- | --- | --- |
-| `NSR_TRACE_AVM1` | set | broad AVM1 execution records | `:1281` region |
+| `NSR_TRACE_AVM1` | set | broad AVM1 execution records, including successful and unresolved `ActionCall` frame-label lookups (the latter include the target and retained label aliases) | `:1281` region |
 | `NSR_TRACE_AVM1_OPCODES` | set | the per-step stream `[avm1.step] offset= opcode= stack= functionDepth= target= root=` — the duel probe's opcode trace | `:3441` |
 | `NSR_TRACE_AVM1_ENTRY_QUEUE` | set | the deferred frame-script queue: push/handoff/drain-transfer/drain records now also carry `execPass` (player-execution eligibility bit), `drainMode`, and the owning queue address (`queue=`/`from=`/`into=`) | `:41-70` plus `session_playhead.cpp` handoff, `session_timeline.cpp` push, `session_avm1_actions_navigation.cpp` goto pushes |
 | `NSR_TRACE_AVM1_TIMELINE_SCRIPTS` | set | which frame-script sets run and their script counts | drain/exec sites |

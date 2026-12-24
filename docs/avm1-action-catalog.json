@@ -2951,7 +2951,7 @@
       ],
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "behavior": "Pops a frame label/number with an optional clip path, runs that frame's DoAction records in the resolved clip context, then resumes the caller without moving either playhead; unresolved frames are no-ops and recursion is bounded.",
+      "behavior": "Pops a frame label/number with an optional clip path, resolves any retained FrameLabel alias on the target timeline, runs that frame's DoAction records in the resolved clip context, then resumes the caller without moving either playhead; unresolved frames are no-ops and recursion is bounded.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",

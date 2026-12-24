@@ -1064,10 +1064,11 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
     if (!callSession->movie)
         return Avm1ActionGroupResult::Continue;
     const Timeline *timeline = nullptr;
+    uint16_t characterId = 0;
     if (callTarget == callSession->avm1Root) {
         timeline = &callSession->movie->timeline;
     } else {
-        const auto characterId = uint16_t(std::clamp(
+        characterId = uint16_t(std::clamp(
             avmNumber(callTarget->get("characterId")), 0., 65535.));
         const auto sprite = callSession->movie->sprites.constFind(characterId);
         if (sprite != callSession->movie->sprites.cend())
@@ -1092,11 +1093,34 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
         frameIndex = timeline->frameIndexForLabel(
             frameText, !callSession->movie->actionScript3);
     }
-    if (!frameIndex)
+    if (!frameIndex) {
+        if (traceAvm1) {
+            std::string labels;
+            for (auto it = timeline->labels.cbegin(); it != timeline->labels.cend(); ++it) {
+                if (!labels.empty())
+                    labels += ',';
+                labels += std::to_string(it.key() + 1) + ':' + it.value().toStdString();
+            }
+            Logger::global().scoped("avm1").debug(
+                "ActionCall unresolved frame='" + frameText.toStdString() +
+                "' target=" +
+                avmString(callTarget->get("__timelineTargetPath")).toStdString() +
+                " characterId=" + std::to_string(characterId) +
+                " timelineFrames=" + std::to_string(timeline->frames.size()) +
+                " labels=" + labels);
+        }
         return Avm1ActionGroupResult::Continue;
+    }
     const auto scripts = timeline->frameScripts.value(*frameIndex);
-    if (scripts.isEmpty())
+    if (scripts.isEmpty()) {
+        if (traceAvm1)
+            Logger::global().scoped("avm1").debug(
+                "ActionCall frame " + std::to_string(*frameIndex + 1) +
+                " has no DoAction target=" +
+                avmString(callTarget->get("__timelineTargetPath")).toStdString() +
+                " characterId=" + std::to_string(characterId));
         return Avm1ActionGroupResult::Continue;
+    }
     if (traceAvm1)
         Logger::global().scoped("avm1").debug(
             "ActionCall frame " + std::to_string(*frameIndex + 1) +

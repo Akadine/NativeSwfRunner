@@ -11920,6 +11920,10 @@ int main(int argc, char **argv) {
         callSession.open(dir + "/avm1-action-call-demo.swf");
         callSession.advance(frameSecondsAt30Fps);
         const auto callState = callSession.debugScalarState();
+        const auto &callHelperTimeline = callSession.movie->sprites[92];
+        check(callHelperTimeline.frameIndexForLabel(QStringLiteral("sub"), true) == 1 &&
+                  callHelperTimeline.frameIndexForLabel(QStringLiteral("sub-alias"), true) == 1,
+              "FrameLabel aliases on one sprite frame were not both retained");
         check(callState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2 &&
                   callState.value(QStringLiteral("avm1.clip._root.helper.currentFrame")).toInt() == 1 &&
                   callState.value(QStringLiteral("avm1.clip._root.helper.x")).toInt() == 11 &&
