@@ -2072,6 +2072,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 constexpr uint16_t readOnly = 0x0008u;
                 constexpr uint16_t password = 0x0010u;
                 constexpr uint16_t multiline = 0x0020u;
+                constexpr uint16_t wordWrap = 0x0040u;
                 constexpr uint16_t hasText = 0x0080u;
                 constexpr uint16_t useOutlines = 0x0100u;
                 constexpr uint16_t border = 0x0800u;
@@ -2122,6 +2123,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 editableTextBorders.insert(id, (editFlags & border) != 0);
                 editableTextMultiline.insert(id, (editFlags & multiline) != 0);
+                editableTextWordWrap.insert(id, (editFlags & wordWrap) != 0);
                 editableTextReadOnly.insert(id, (editFlags & readOnly) != 0);
                 editableTextPassword.insert(id, (editFlags & password) != 0);
                 editableTextUseOutlines.insert(id, (editFlags & useOutlines) != 0);

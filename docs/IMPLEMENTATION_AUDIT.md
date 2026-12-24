@@ -27,6 +27,44 @@ and the full scalar fixture suite passed 147 fixtures × 2 engines with zero
 failures. The Release runner and runtime-tests targets were rebuilt with
 `NSR_ENABLE_DIAGNOSTICS=OFF`; the scalar fixture suite is Debug-only.
 
+## 2026-12-23: baseball mouse target and batter
+
+The report for `baseball.swf` (game 41413) could not be reproduced as an NSR
+runtime mismatch. The game needs its rank/PLAY route before the pointer-driven
+interaction is visible. After starting that route, moving the pointer changes
+both `_root.game.atari` (the target) and `_root.game.tango` (the batter) in NSR
+and Ruffle. On the pinned route, moving to stage `(60,186)` puts them at x=164
+and x=128; moving to `(300,150)` puts them at x=196 and x=144. The movement is
+constrained by the game's own logic rather than placing either object directly
+under the pointer. Both engines report the same values and render the same
+interaction; the user confirmed it is working. No runtime change was needed.
+
+Validation: the focused dual-engine probe is
+`debug-tmp/duel-baseball-play-follow.probe.txt`; runtime-tests, CTest, the full
+dual-engine fixture suite, and the Release rebuild are recorded in `TODO.txt`.
+
+## 2026-12-23: beermat multiline instruction wrapping
+
+The `beermat.swf` intro's `EditText` enables both Multiline and WordWrap, and
+its paragraph separators are carriage returns. NSR previously split only on
+line feeds and ignored WordWrap, so it painted the whole paragraph as one
+horizontally fitted run. The parser now retains the WordWrap bit, and both
+editable-text render paths normalize CRLF/CR, preserve authored paragraph
+breaks, and wrap at the field's available width. The fallback-font path uses
+the authored font height for line spacing. Long words still break by glyph so
+they remain visible in narrow fields.
+
+`edit-text-word-wrap-demo.swf` pins a CR-separated multiline field with
+WordWrap and verifies text appears below its first line. The frame-60 duel
+shows the beermat instructions as separate readable rows instead of overlapping
+(`debug-tmp/nsr-beermat-fixed-intro.frame` and
+`debug-tmp/ruffle-beermat-fixed-intro.frame.png`).
+
+Validation: runtime-tests pass 2,731 assertions; CTest passes 4/4; the full
+fixture sweep passes 147 fixtures × 2 engines with zero failures. The Release
+`native-swf-runner` was rebuilt in `build/` with diagnostics/scalars off; no
+Release fixture tests were run.
+
 ## 2026-12-23: actionless DefineButton2 input safety
 
 An actionless DefineButton2 could crash on pointer release. The tag parser

@@ -10981,6 +10981,22 @@ int main(int argc, char **argv) {
         check(s.movie->applyEditableKey(13), "Multiline DefineEditText rejected Enter");
         check(s.movie->textContent.value(32) == "Line\n",
               "Multiline DefineEditText did not insert a newline on Enter");
+        s.open(dir + "/edit-text-word-wrap-demo.swf");
+        const auto wrappedEditText = s.movie->render(0, {650, 550});
+        int wrappedLowerLinePixels = 0;
+        for (int y = 64; y < 110; ++y) {
+            for (int x = 70; x < 300; ++x) {
+                const auto pixel = wrappedEditText.pixelColor(x, y);
+                if (pixel.red() > 180 && pixel.green() > 100 && pixel.green() < 240 &&
+                    pixel.blue() < 90)
+                    ++wrappedLowerLinePixels;
+            }
+        }
+        check(s.movie->editableTextWordWrap.value(82) &&
+                  s.movie->editableTextMultiline.value(82) &&
+                  s.movie->textContent.value(82).contains(QLatin1Char('\r')) &&
+                  wrappedLowerLinePixels >= 20,
+              "Word-wrapped EditText did not split CR-delimited text into visible rows");
         s.open(dir + "/edit-text-focus-demo.swf");
         s.resume();
         s.movie->setEditableTextTarget(33);

@@ -56,6 +56,53 @@ static void floorPenToOneDevicePixel(const QPainter &p, QPen &pen) {
     if (scale > 1e-6)
         pen.setWidthF(std::max(1. / scale, pen.widthF()));
 }
+template <typename Measure>
+static QStringList editableTextLines(const QString &source, bool wordWrap, qreal maxWidth,
+                                     Measure measure) {
+    auto normalized = source;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const auto paragraphs = normalized.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
+    if (!wordWrap)
+        return paragraphs;
+
+    QStringList lines;
+    for (const auto &paragraph : paragraphs) {
+        if (paragraph.isEmpty()) {
+            lines.push_back(QString());
+            continue;
+        }
+        const auto length = int(paragraph.size());
+        int start = 0;
+        while (start < length) {
+            int end = start;
+            int lastSpace = -1;
+            while (end < length) {
+                const auto next = end + 1;
+                if (measure(paragraph.mid(start, next - start)) > maxWidth) {
+                    if (end == start)
+                        end = next; // Keep a single over-wide glyph visible.
+                    break;
+                }
+                if (paragraph.at(end).isSpace())
+                    lastSpace = end;
+                end = next;
+            }
+            if (end >= length) {
+                lines.push_back(paragraph.mid(start));
+                break;
+            }
+            auto lineEnd = lastSpace > start ? lastSpace : end;
+            if (lineEnd <= start)
+                lineEnd = std::min(start + 1, length);
+            lines.push_back(paragraph.mid(start, lineEnd - start));
+            start = lineEnd;
+            while (start < length && paragraph.at(start).isSpace())
+                ++start;
+        }
+    }
+    return lines;
+}
 static QPainter::CompositionMode blendMode(uint8_t mode) {
     switch (mode) {
     case 3: return QPainter::CompositionMode_Multiply;
@@ -790,7 +837,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             editableTextUseOutlines.value(id, false) && !editableDisplay.isEmpty() &&
             std::all_of(editableDisplay.cbegin(), editableDisplay.cend(),
                         [&editGlyphIndex](QChar character) {
-                            return editGlyphIndex(character) >= 0;
+                            return character == QLatin1Char('\r') ||
+                                   character == QLatin1Char('\n') ||
+                                   editGlyphIndex(character) >= 0;
                         });
         if (kind == QStringLiteral("EditText") && !editableDisplay.isEmpty() &&
             !hasEditTextOutlines) {
@@ -810,8 +859,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             const auto metrics = QFontMetricsF(fallbackFont);
             const qreal fieldLeft = bounds.left() + 2. + leftMargin;
             const qreal fieldRight = bounds.right() - 2. - rightMargin;
-            const auto lines = editableDisplay.split('\n');
+            const auto lines = editableTextLines(
+                editableDisplay, editableTextWordWrap.value(id, false),
+                std::max(0., fieldRight - fieldLeft),
+                [&metrics](const QString &line) { return metrics.horizontalAdvance(line); });
             const qreal firstBaseline = bounds.top() + 2. + metrics.ascent();
+            const qreal lineHeight =
+                textFontHeights.value(id, metrics.height()) + layout.leading / 20.;
             QPainterPath glyphs;
             p.save();
             p.setClipRect(bounds, Qt::IntersectClip);
@@ -832,8 +886,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 }
                 QPainterPath lineGlyphs;
                 lineGlyphs.addText(
-                    QPointF(x, firstBaseline +
-                                   line * (metrics.height() + layout.leading / 20.)),
+                    QPointF(x, firstBaseline + line * lineHeight),
                     fallbackFont, lines[line]);
                 if (horizontalFit < 1.) {
                     QTransform fitTransform;
@@ -858,7 +911,22 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             constexpr qreal deviceInset = 2.;
             const qreal fieldLeft = bounds.left() + deviceInset + layout.leftMargin / 20.;
             const qreal fieldRight = bounds.right() - deviceInset - layout.rightMargin / 20.;
-            const auto lines = editableDisplay.split('\n');
+            const auto lines = editableTextLines(
+                editableDisplay, editableTextWordWrap.value(id, false),
+                std::max(0., fieldRight - fieldLeft),
+                [&editGlyphIndex, &advances, &embeddedPaths, glyphScale](const QString &line) {
+                    qreal width = 0.;
+                    for (const auto character : line) {
+                        const auto glyph = editGlyphIndex(character);
+                        if (glyph < 0)
+                            continue;
+                        const auto advance = glyph < advances.size()
+                                                 ? advances[glyph]
+                                                 : embeddedPaths[glyph].boundingRect().width();
+                        width += advance * glyphScale / 20.;
+                    }
+                    return width;
+                });
             p.save();
             p.setClipRect(bounds, Qt::IntersectClip);
             for (int line = 0; line < lines.size(); ++line) {

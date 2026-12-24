@@ -5226,6 +5226,20 @@ edit_text_bg = (edit_text_plain + edit_text_hairline + edit_text_scaled +
                 tag(26, bytes([6]) + u16(3) + u16(7) + matrix_scale(2000, 2000, 3000, 3000)) +
                 tag(1))
 (out/'edittext-bg-demo.swf').write_bytes(swf(movie(edit_text_bg + tag(1)), version=4))
+# Word-wrapped multiline EditText with authored CR paragraph breaks. This pins
+# both DefineEditText's WordWrap flag and CR-as-newline normalization: without
+# either, the instructions collapse into one horizontally fitted/overprinted
+# line instead of occupying distinct wrapped rows.
+edit_text_word_wrap_flags = 0x20E5  # HasFont, HasTextColor, Multiline, WordWrap, HasText, HasLayout
+edit_text_word_wrap = (
+    tag(9, bytes([24, 34, 52])) +
+    tag(37, edit_text_fields(
+        82, edit_text_word_wrap_flags, (0xFF, 0xCC, 0x00, 0xFF), 160,
+        b'instructions',
+        b'First line.\rThis second paragraph wraps into several readable rows.')) +
+    tag(26, bytes([6]) + u16(1) + u16(82) + matrix(2000, 1000)) + tag(1))
+(out/'edit-text-word-wrap-demo.swf').write_bytes(
+    swf(movie(edit_text_word_wrap), version=4))
 # A complete embedded glyph outline is the authored text, not a host-font hint. This fixture
 # separates the default path from an opt-in: the triangle code point is 'A', but its outline
 # shape is not any host "A", so a host-font substitution paints the wrong pixels entirely.

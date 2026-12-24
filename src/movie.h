@@ -559,6 +559,7 @@ struct Movie {
     QMap<uint16_t, EditableTextLayout> editableTextLayouts;
     QMap<uint16_t, bool> editableTextBorders;
     QMap<uint16_t, bool> editableTextMultiline;
+    QMap<uint16_t, bool> editableTextWordWrap;
     QMap<uint16_t, bool> editableTextReadOnly;
     QMap<uint16_t, bool> editableTextPassword;
     QMap<uint16_t, bool> editableTextUseOutlines;
