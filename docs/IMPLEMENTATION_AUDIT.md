@@ -65,6 +65,30 @@ fixture sweep passes 147 fixtures × 2 engines with zero failures. The Release
 `native-swf-runner` was rebuilt in `build/` with diagnostics/scalars off; no
 Release fixture tests were run.
 
+## 2026-12-23: bowling ball-and-pin timing
+
+Replayed `bowling-(0001).swf` from its menu: start a new game at stage
+`(74,148)`, wait 30 frames, hold GO at `(82,369)` for 60 frames, release, then
+capture at +60, +120, and +180 frames. The NSR/Ruffle animation state is
+aligned: `rzut1`'s active shot child is at frame 4 in every sample; pin `K1` is
+at frame 1 at +60 and frame 108 at +120/+180, with matching position
+`(218.6,169.9)`. Root frames also match at 45, 54, and 34. The workers differ by
+one in their total-frame counter because Ruffle primes one startup frame, not
+because the shot or pin animation runs slower. No engine physics change was
+warranted.
+
+The live-speed concern is build-sensitive. The same 200-frame benchmark takes
+11.729 s in the Debug `build-container/` tree (58.645 ms/frame, 10.538 s in
+rendering), but 2.794 s in the Release `build/` tree (13.970 ms/frame, 2.636 s
+rendering). Release therefore stays within the SWF's 20 FPS budget; Debug falls
+slightly below it for this render-heavy title. Probe and captures are under
+`debug-tmp/bowling-0001-*`.
+
+Validation: runtime-tests pass 2,731 assertions; CTest passes 4/4; the full
+fixture suite passes 147 fixtures × 2 engines with zero failures. The Release
+runner target was built in `build/` with diagnostics/scalars off; no Release
+fixture tests were run.
+
 ## 2026-12-23: actionless DefineButton2 input safety
 
 An actionless DefineButton2 could crash on pointer release. The tag parser
