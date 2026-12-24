@@ -2186,6 +2186,23 @@ avm1_child_navigation_play = avm1_child_navigation_movie(
     avm1_child_navigation_play_actions)
 (out/'avm1-child-navigation-play-demo.swf').write_bytes(
     swf(movie(avm1_child_navigation_play)))
+# MovieClip.gotoAndStop(0) is an unsuccessful seek; it must not clamp a
+# previously stopped clip back to frame 1.
+avm1_goto_zero_noop_actions = (
+    avm1_push_s32(3) +
+    avm1_push_s32(1) +
+    avm1_long_action(0x96, b'\0clip\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0gotoAndStop\0') + bytes([0x52, 0]) +
+    avm1_push_s32(0) +
+    avm1_push_s32(1) +
+    avm1_long_action(0x96, b'\0clip\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0gotoAndStop\0') + bytes([0x52, 0]))
+avm1_goto_zero_noop_movie = (
+    tag(39, u16(91) + u16(3) + avm1_child_frames) +
+    tag(26, bytes([38]) + u16(1) + u16(91) + matrix(0, 0) + b'clip\0') +
+    doAction(avm1_goto_zero_noop_actions) + tag(1))
+(out/'avm1-goto-zero-noop-demo.swf').write_bytes(
+    swf(movie(avm1_goto_zero_noop_movie)))
 # Numeric strings used as AVM1 dynamic frame operands are a compatibility case:
 # Adobe's SWF 19 text describes strings as frame labels, while Ruffle first parses
 # a numeric string as a frame number. Connect434er relies on this distinction for

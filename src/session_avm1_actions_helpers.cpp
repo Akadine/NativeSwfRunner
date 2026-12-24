@@ -326,6 +326,11 @@ Avm1FrameDestination resolveAvm1SpriteDestination(
             value >= double(std::numeric_limits<int64_t>::max()))
             return;
         const auto frame = int64_t(std::trunc(value));
+        // MovieClip.gotoAndStop/Play treats frame numbers <= 0 as an
+        // unsuccessful seek. ActionGotoFrame's zero-based operand is
+        // converted to one-based before it reaches this resolver.
+        if (frame <= 0)
+            return;
         if (frame <= 1) {
             destination.index = 0;
         } else {

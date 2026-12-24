@@ -2809,7 +2809,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 // the player's global clip pass. Host-root placements retain
                 // their separate tag-order drain around the host DoActions.
                 deferred.playerExecutionPass = collectRegularFrameEntries &&
-                    (!freshRootPlacement || (levelSession && avm1ParentSession));
+                    (!freshRootPlacement || (levelSession && avm1ParentSession) ||
+                     (!levelSession && topLevelEntry));
                 deferred.countPlayerFrameEntry = !avmTruthy(
                     entry.clip->get(QStringLiteral("__timelineDynamicClone")));
                 AvmObjectPtr rootPlacement = entry.clip;
@@ -2827,10 +2828,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (entryParent && *entryParent == rootObject &&
                     rootPlacementBirth == rootFrameIndex && rootPlacementTagOrder != 0 &&
                     !rootScriptOrders.isEmpty()) {
-                    // A newly placed top-level child waits until after the root's
-                    // DoAction, but a nested child belongs in the player's clip-list
-                    // order so it stays ahead of older sibling entries.
-                    deferred.afterPlayerPass = topLevelEntry;
+                    // Root tag order gates entries around the host DoAction. Once
+                    // that boundary has passed, a fresh top-level clip participates
+                    // in the same player queue as the existing siblings.
                     deferred.frameTagOrder = rootPlacementTagOrder;
                     deferred.rootPlacementBirth = rootPlacementBirth;
                     deferred.rootPlacementTagOrder = rootPlacementTagOrder;

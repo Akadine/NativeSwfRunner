@@ -495,6 +495,10 @@ EXPECT = {
              ('=', 'avm1.clip._root.numericNumber.currentFrame', 3),
              ('=', 'avm1.clip._root.frameLabel.currentFrame', 2)]),
     ],
+    'avm1-goto-zero-noop-demo.swf': [
+        (0, [('=', 'avm1.clip._root.clip.currentFrame', 3),
+             ('bool', 'avm1.clip._root.clip.playing', False)]),
+    ],
     'goto-frame2-root-label-demo.swf': [
         (0, [('=', 'avm1.clip._root.currentFrame', 3),
              ('bool', 'avm1.clip._root.playing', False),

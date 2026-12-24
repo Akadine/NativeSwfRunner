@@ -196,11 +196,14 @@ The root-22 window now matches after keeping a nested fresh child's first-frame 
 of deferring it behind an older sibling. `avm1-root-fresh-nested-entry-order-demo.swf` pins the ordering with a root
 scalar (`order=12`) and runs in the dual-engine fixture suite.
 
-The next window is still divergent: at root 23, `first_div=190` (zero-based, normalized), where NSR enters
-`_root.instance17` while Ruffle first enters `_root.tama100`; Ruffle then enters `yuge` and `instance18`. This is a
-separate top-level placement/player-list ordering issue and is not claimed fixed by the nested-entry change. The raw
-route report is `debug-tmp/duel-audit/onsen/duel-root-entry-final.probe.txt`; rerun the same route after a
-change because later frames can expose a new first divergence even when an earlier window matches.
+The root-23 difference was downstream of two behaviors: a fresh top-level clip needed to join the regular player
+pass after the host root's `DoAction`, and `gotoAndStop(0)` must leave a stopped clip unchanged rather than clamp it to
+frame 1. `resolveAvm1SpriteDestination` now rejects numeric frame values <= 0; zero-based `ActionGotoFrame` operands
+are converted to one-based before reaching that resolver. `avm1-goto-zero-noop-demo.swf` pins the no-op behavior.
+With both changes, `duel-root-entry-final2.probe.txt` reports root 22 and root 23 as `MATCH`, with 1,594 normalized
+root-23 rows and `first_div=None`. The state route `duel-goto-zero-state-fixed.probe.txt` confirms root 23 keeps
+`a=52` and `b=510` and both engines report `mpoint=510`, `mpointb=52`. The older `duel-root-entry-final.probe.txt`
+is the pre-fix trace and should not be used as current evidence.
 
 ## Digininja first-lemon route
 
