@@ -8208,6 +8208,27 @@ int main(int argc, char **argv) {
                   buttonState.value(QStringLiteral("avm1.clip._root.marker.x")).toDouble() == 7. &&
                   buttonState.value(QStringLiteral("avm1.clip._root.x")).toDouble() == 0.,
               "AVM1 keyPress ran its action record relative to the stage instead of the placing clip");
+        s.open(dir + "/avm1-button2-nested-target-keypress-swf4-demo.swf");
+        s.resume();
+        for (int nestedTargetTick = 0; nestedTargetTick < 10; ++nestedTargetTick)
+            s.advance(0.04167);
+        const auto nestedTargetBefore = s.avm1GlobalProperty("fired");
+        check(s.playable && !std::get_if<double>(&nestedTargetBefore),
+              "Nested keyPress target fixture fired before Space was pressed");
+        s.enqueueInput({"key:SPACE", 0, 0, true});
+        s.advance(0.);
+        s.advance(0.04167);
+        const auto nestedTargetAfter = s.avm1GlobalProperty("fired");
+        check(std::get_if<double>(&nestedTargetAfter) &&
+                  std::get<double>(nestedTargetAfter) == 1.,
+              "A Space keyPress could not target a nested clip that persists across frame updates");
+        s.open(dir + "/avm1-fresh-parent-rebinds-nested-subtree-demo.swf");
+        s.resume();
+        s.advance(0.04167);
+        const auto nestedFreshEntryState = s.debugScalarState();
+        check(s.playable &&
+                  nestedFreshEntryState.value(QStringLiteral("avm1.root.mark")).toDouble() == 1.,
+              "A nested child placed under a fresh parent did not run its frame-1 entry");
         s.open(dir + "/avm1-clone-nested-keypress-swf4-demo.swf");
         for (int cloneKeyTick = 0; cloneKeyTick < 2; ++cloneKeyTick)
             s.advance(0.04167);

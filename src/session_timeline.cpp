@@ -1714,6 +1714,22 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                         ? QStringLiteral("@%1").arg(placementDepth)
                                         : pathHandle + QLatin1Char('#') + QString::number(placementDepth)));
                     }
+                    if (!wasPlaced) {
+                        const auto nested = movie->sprites.constFind(id);
+                        if (nested != movie->sprites.cend() &&
+                            (!nested->frames.empty() || !nested->frameScripts.isEmpty())) {
+                            // A fresh clip can be deeper than the startup subtree
+                            // binding budget, leaving its descendants absent from
+                            // avm1TimelineInstances. Restart the recursive walk at
+                            // this clip, as Ruffle does at instantiation, before its
+                            // frame-1 entry is queued.
+                            bindAvm1TimelineSubtree(child, id);
+                            profileTimelineTask(
+                                metrics.timelineNamingTraversalNanoseconds,
+                                metrics.timelineNamingTraversalCalls,
+                                [&] { numberPlacedSubtree(child, 0, 0); });
+                        }
+                    }
                     placementAgeStarted = localTick >= placement.birth;
                     const auto stageValue = parent->get("stage");
                     const auto stage = std::get_if<AvmObjectPtr>(&stageValue);

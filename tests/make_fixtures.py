@@ -4012,6 +4012,143 @@ button2_key_condition = (button2_tag(24, b'', [(65 << 9, button2_key_actions)]) 
                            tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
                                 b'button\0') + tag(1))
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
+# A nested Space handler must be able to target a placed MovieClip several levels
+# below the clip that owns the button. `marche` has eight frames of move-only
+# PlaceObject2 records at three depths, like alphabase56's walking animation;
+# `tire` must remain stopped until the handler seeks it to frame 2. The fixture
+# includes the extra long-lived `degrad` sibling and the 19-frame `move` parent,
+# so the tested body remains in place after the control button's initial frame.
+nested_target_tire_actions = (
+    avm1_long_action(0x96, b'\0/:fired\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x1d, 0]))
+nested_target_keypress_actions = (
+    avm1_long_action(0x8b, b'perso/marche/corps/tire\0') +
+    avm1_long_action(0x81, u16(1)) +
+    bytes([0x06]) + avm1_long_action(0x8b, b'\0') + bytes([0]))
+nested_target_tire = (
+    u16(35) + u16(2) + doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(nested_target_tire_actions) + tag(1) + tag(0))
+nested_target_degrad_actions = (
+    avm1_long_action(0x96, b'\0/:colblob\0') +
+    avm1_long_action(0x96, b'\0' + b'1\0') + bytes([0x1d, 0]))
+nested_target_degrad = (
+    u16(39) + u16(23) + doAction(nested_target_degrad_actions) + tag(1) +
+    b''.join(tag(1) for _ in range(21)) +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) + tag(0))
+nested_target_corps = (
+    u16(34) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(35) + matrix(0, 0) + b'tire\0') +
+    tag(26, bytes([0x06]) + u16(4) + u16(37) + matrix(0, 0)) +
+    tag(26, bytes([0x06]) + u16(5) + u16(38) + matrix(0, 0)) +
+    tag(1) + tag(0))
+nested_target_marche = u16(33) + u16(8)
+nested_target_marche += (
+    tag(26, bytes([0x06]) + u16(1) + u16(37) + matrix(0, 0)) +
+    tag(26, bytes([0x06]) + u16(2) + u16(38) + matrix(0, 0)) +
+    tag(26, bytes([0x26]) + u16(3) + u16(34) + matrix(0, 0) + b'corps\0') +
+    tag(26, bytes([0x26]) + u16(9) + u16(39) + matrix(0, 0) + b'degrad\0') +
+    tag(1))
+for nested_target_frame in range(2, 9):
+    for nested_target_depth in (1, 2, 3):
+        nested_target_marche += tag(
+            26, bytes([0x05]) + u16(nested_target_depth) + matrix(0, 0))
+    nested_target_marche += tag(1)
+nested_target_marche += tag(0)
+nested_target_perso = (
+    u16(32) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(33) + matrix(0, 0) + b'marche\0') +
+    tag(1) + tag(0))
+nested_target_button = button2_tag(36, b'', [(32 << 9, nested_target_keypress_actions)])
+nested_target_move_frame2_actions = (
+    avm1_long_action(0x8b, b'perso/marche\0') + bytes([0x06]) +
+    avm1_long_action(0x8b, b'\0') + bytes([0]))
+nested_target_move = u16(30) + u16(19) + doAction(bytes([0x07, 0])) + tag(1)
+nested_target_move += (
+    doAction(nested_target_move_frame2_actions) +
+    tag(26, bytes([0x26]) + u16(1) + u16(32) + matrix(0, 0) + b'perso\0') +
+    tag(26, bytes([0x26]) + u16(2) + u16(36) + matrix(0, 0) + b'space\0') +
+    tag(1))
+for nested_target_frame in range(3, 20):
+    nested_target_move += (
+        tag(26, bytes([0x05]) + u16(1) + matrix(0, 0)) +
+        tag(26, bytes([0x05]) + u16(2) + matrix(0, 0)) + tag(1))
+nested_target_move += tag(0)
+nested_target_rotat = (
+    u16(31) + u16(20) +
+    tag(26, bytes([0x26]) + u16(1) + u16(30) + matrix(0, 0) + b'move\0') +
+    tag(1))
+for nested_target_frame in range(2, 21):
+    nested_target_rotat += (
+        tag(26, bytes([0x05]) + u16(1) + matrix(0, 0)) + tag(1))
+nested_target_rotat += tag(0)
+nested_target_x0y1 = (
+    u16(29) + u16(20) +
+    tag(26, bytes([0x26]) + u16(1) + u16(31) + matrix(0, 0) + b'rotat\0') +
+    tag(1))
+for nested_target_frame in range(2, 21):
+    nested_target_x0y1 += (
+        tag(26, bytes([0x05]) + u16(1) + matrix(0, 0)) + tag(1))
+nested_target_x0y1 += tag(0)
+nested_target_gentil = (
+    u16(28) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(29) + matrix(0, 0) + b'x0y1\0') +
+    tag(1) + tag(0))
+nested_target_empty_cell = u16(27) + u16(1) + tag(1) + tag(0)
+nested_target_keypress_movie = (
+    tag(39, nested_target_tire) + tag(39, nested_target_corps) +
+    tag(39, nested_target_marche) + tag(39, nested_target_perso) +
+    tag(39, nested_target_rotat) + tag(39, nested_target_x0y1) +
+    tag(39, nested_target_gentil) +
+    tag(39, u16(37) + u16(1) + tag(1) + tag(0)) +
+    tag(39, u16(38) + u16(1) + tag(1) + tag(0)) +
+    tag(39, nested_target_degrad) +
+    nested_target_button + tag(39, nested_target_move) +
+    tag(39, nested_target_empty_cell) +
+    tag(26, bytes([0x26]) + u16(1) + u16(27) + matrix(0, 0) + b'x0y0\0') +
+    tag(1) + tag(28, u16(1)) +
+    tag(26, bytes([0x26]) + u16(1) + u16(28) + matrix(0, 0) + b'gentil\0') +
+    doAction(avm1_long_action(0x8b, b'gentil/x0y1/rotat/move\0') +
+             avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+             avm1_long_action(0x8b, b'\0') + bytes([0])) +
+    tag(1))
+for nested_target_frame in range(3, 21):
+    nested_target_keypress_movie += (
+        tag(26, bytes([0x05]) + u16(1) + matrix(0, 0)) + tag(1))
+nested_target_keypress_movie += tag(0)
+(out/'avm1-button2-nested-target-keypress-swf4-demo.swf').write_bytes(
+    swf(movie(nested_target_keypress_movie, frames=20), version=4))
+# Re-place a container under a different root depth/name after frame 1. Its
+# nine-link child chain exceeds the startup subtree-binding depth budget; the
+# fresh parent must get a new recursive walk before the leaf entry, or the root
+# marker reset in frame 2 remains zero on NSR.
+nested_fresh_entry_actions = (
+    avm1_long_action(0x96, b'\0/:mark\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x1d, 0]))
+nested_fresh_reset_actions = (
+    avm1_long_action(0x96, b'\0/:mark\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d, 0]))
+nested_fresh_entry_chain = []
+for nested_fresh_owner in range(55, 64):
+    nested_fresh_child = nested_fresh_owner + 1
+    nested_fresh_timeline = (
+        tag(26, bytes([0x26]) + u16(1) + u16(nested_fresh_child) +
+            matrix(0, 0) + f'node{nested_fresh_child}\0'.encode()) +
+        tag(1) + tag(0))
+    nested_fresh_entry_chain.append(
+        tag(39, u16(nested_fresh_owner) + u16(1) + nested_fresh_timeline))
+nested_fresh_entry_leaf = (
+    tag(39, u16(64) + u16(1) +
+        doAction(nested_fresh_entry_actions) + tag(1) + tag(0)))
+nested_fresh_entry_movie = (
+    b''.join(nested_fresh_entry_chain) + nested_fresh_entry_leaf +
+    tag(26, bytes([0x26]) + u16(1) + u16(55) + matrix(0, 0) + b'old\0') +
+    tag(1) +
+    doAction(nested_fresh_reset_actions) +
+    tag(28, u16(1)) +
+    tag(26, bytes([0x26]) + u16(2) + u16(55) + matrix(0, 0) + b'new\0') +
+    tag(1) + tag(0))
+(out/'avm1-fresh-parent-rebinds-nested-subtree-demo.swf').write_bytes(
+    swf(movie(nested_fresh_entry_movie, frames=2), version=3))
 # A runtime CloneSprite must participate in the same display-list keyPress walk
 # as authored instances. The only placed button is nested in `source`; frame 2
 # clones that sprite and removes the source, then frame 3 removes the authored

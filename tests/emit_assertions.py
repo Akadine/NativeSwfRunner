@@ -61,6 +61,15 @@ EXPECT = {
         ([['key:SPACE', 0, 0, True], ['key:SPACE', 0, 0, False]], 0,
          [('=', 'avm1.root.toggleCount', 4)]),
     ],
+    'avm1-button2-nested-target-keypress-swf4-demo.swf': [
+        (10, [('no', 'avm1.root.fired', None),
+              ('=', 'avm1.clip._root.gentil.x0y1.rotat.move.perso.marche.childCount', 4)]),
+        ([['key:SPACE', 0, 0, True]], 1,
+         [('=', 'avm1.root.fired', 1)]),
+    ],
+    'avm1-fresh-parent-rebinds-nested-subtree-demo.swf': [
+        (1, [('=', 'avm1.root.mark', 1)]),
+    ],
     'avm1-clone-nested-keypress-swf4-demo.swf': [
         (2, [('=', 'avm1.root.keyCount', 0),
              ('has', 'avm1.clip._root.clone.currentFrame', None),
