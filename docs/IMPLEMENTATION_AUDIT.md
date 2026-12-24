@@ -8,11 +8,24 @@ from 0 to 20 and `jump=1`/`adelay=1`; holding the key through nine more frames
 without another key event leaves `exp=20` in both. The physical GUI had a
 separate Space bug: Qt supplied the printable blank `" "`, and
 `decodeHostKey()` trimmed it before it could map to Flash key code 32.
-`keyInputToken()` now emits the named `SPACE` token. Qt auto-repeat press/release
-pairs are dropped as game-key transitions while repeated printable text remains
-available to focused EditText. A runtime test feeds synthetic physical Space
-events through `QtDisplaySurface` into the generated SWF 4 `CondKeyPress(32)`
-fixture and confirms one action even when auto-repeat pairs arrive.
+`keyInputToken()` now emits the named `SPACE` token. The Qt surface forwards
+auto-repeat press/release events, matching Ruffle Desktop's handling of every
+Pressed/Released event. Printable text remains a separate event for EditText.
+A runtime test feeds synthetic physical Space events through
+`QtDisplaySurface` into the generated SWF 4 `CondKeyPress(32)` fixture and
+confirms repeat cycles reach the SWF handler.
+
+The title's input code is also event-based: `--inspect` reports the SWF 4
+controller button (asset 136) with `CondKeyPress` handlers for Left/Right/Down/
+Up (button codes 1/2/15/14) and Space (32). The actions select the `lwalk`/
+`rwalk` and `jumpl`/`jumpr`/`jumpu` labels. No `Key.isDown` query is present in
+the SWF, and asset 136 has no key-up condition. Thus movement/jump duration is not being lost
+from NSR's held-key table; the game responds to discrete key-press actions and
+any continued movement is its own timeline behavior. Ruffle Desktop likewise
+forwards each pressed/released window event without a repeat filter
+(`../RuffleTrace/desktop/src/app.rs`), so NSR now does the same at the Qt
+boundary. This classifies the observed hold behavior as authored game input
+logic, not a missing `Key.isDown` engine state.
 
 The opcode probe's `first_div=46` is an observer-name offset, not an opcode or
 state divergence: NSR's unnamed root placements are `_root.instance208` and
@@ -30,10 +43,10 @@ removing target names, the first opcode/offset/stack mismatch is row 149
 (`NSR: 0x96`, `Ruffle: 0x81`). Ruffle visits two additional unnamed map-child
 frame-action pairs before the shared `map.man` action. At that dump the root
 also differs in `frameEntries` (4 vs 6) and `clipPlayingAtExecPass` (1 vs 0),
-so `first_div` is not evidence that the key handler itself diverged. The Qt
-surface now filters OS repeat transitions; this deliberately keeps the user's
-one-physical-press action from being replayed. Explicit repeated worker input
-remains distinct from a Qt-marked auto-repeat and is recorded for follow-up.
+so `first_div` is not evidence that the key handler itself diverged. Qt now
+forwards OS repeat transitions as Ruffle does. The worker route is not an exact
+physical-repeat sequence: it sends a second KeyDown without the auto-repeat
+KeyUp/KeyDown pair. That worker-state difference remains recorded separately.
 
 The playback slowdown was in repeated AVM1 target resolution. A Debug profile
 of the active map measured 793 `GetProperty` dispatches at 313,599 µs in one

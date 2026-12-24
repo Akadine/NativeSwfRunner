@@ -239,8 +239,8 @@ int main(int argc, char **argv) {
             QCoreApplication::sendEvent(&surface, &spaceUp);
             const auto repeatedSpaceAction = keyboard.avm1GlobalProperty("toggleCount");
             check(std::get_if<double>(&repeatedSpaceAction) &&
-                      std::get<double>(repeatedSpaceAction) == 1.,
-                  "OS Space auto-repeat re-fired a one-shot SWF keyPress action");
+                      std::get<double>(repeatedSpaceAction) == 2.,
+                  "OS Space auto-repeat was not forwarded as another SWF keyPress event");
         }
         check(nsr::workerNextDispatch(false, false, 0., 26., 1., false, false) ==
                   nsr::WorkerDispatch::None &&
@@ -408,8 +408,9 @@ int main(int argc, char **argv) {
             QCoreApplication::sendEvent(&surface, &spaceUp);
             check(keyboardEvents == QStringList{
                       QStringLiteral("key:SPACE:down"), QStringLiteral("text: :down"),
-                      QStringLiteral("text: :down"), QStringLiteral("key:SPACE:up")},
-                  "The GUI did not map Space or preserve text while suppressing key auto-repeat");
+                      QStringLiteral("key:SPACE:down"), QStringLiteral("text: :down"),
+                      QStringLiteral("key:SPACE:up"), QStringLiteral("key:SPACE:up")},
+                  "The GUI did not map Space or forward auto-repeat key and text events");
         }
         {
             auto parent = std::make_shared<nsr::AvmObject>();

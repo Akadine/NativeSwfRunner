@@ -202,13 +202,19 @@ after the first. `first_div=49` again points at the instance-name offset; stripp
 first opcode/offset/stack mismatch at row 149 (`0x96` in NSR vs `0x81` in Ruffle), as Ruffle visits two additional
 unnamed map-child frame-action pairs before `map.man`. At this dump NSR/Ruffle report `exp=40/20`,
 `frameEntries=4/6`, and `clipPlayingAtExecPass=1/0`. This is a separate explicit-worker-repeat state difference,
-not the cause indicated by `first_div`; it is not the same as a Qt `QKeyEvent` marked `isAutoRepeat`.
+not the cause indicated by `first_div`; its bare second KeyDown is not the physical Qt repeat sequence, which includes
+auto-repeat-marked release/press events.
 
 The user route's first Space press changes `exp` 0→20 in both engines; holding it for nine more frames without another
 key event leaves 20. The GUI bug was that a physical Space key supplied a blank token that the host-key decoder trimmed.
-NSR now maps it to `SPACE`, and the Qt surface suppresses OS auto-repeat game-key transitions while retaining repeated
-printable text input. A generated SWF 4 Space-keypress fixture is exercised through the physical Qt input path in
+NSR now maps it to `SPACE`, and the Qt surface forwards OS auto-repeat key transitions and their separate printable
+text input, matching Ruffle Desktop. A generated SWF 4 Space-keypress fixture exercises that Qt input path in
 `runtime-tests`.
+
+The SWF's controller is a `DefineButton2` with `CondKeyPress` actions for Left, Right, Down, Up, and Space (button
+codes 1, 2, 15, 14, and 32). The handlers choose the walk/jump labels; there is no `Key.isDown` check or key-up
+controller action. Holding behavior therefore comes from repeated key-press events and/or the selected timeline
+animation, not from NSR's held-key table. The Qt path now forwards repeat cycles like Ruffle Desktop.
 
 ## RabbitKiller external-level probe
 

@@ -441,14 +441,14 @@ void Session::advance(double seconds) {
                             "keyPress button=" + std::to_string(keyButton) +
                             " parentPath=" + keyButtonParentPath.toStdString() +
                             " parentResolved=" + std::to_string(bool(parent)));
-                    // A key press is an edge, not a held state. The Qt surface
-                    // drops OS-generated repeat transitions while preserving
-                    // repeated text input for EditText; explicit worker key
-                    // events remain separate transitions. Printable probe tokens
-                    // may also mark a release as `hasTextInput`, which is a
-                    // protocol choice (`avm1_debug_worker.rs`), not desktop
-                    // input. Games that need held-key state read the separate
-                    // pressed-key table through `Key.isDown`.
+                    // A key press is an event, not held state. The Qt surface
+                    // forwards OS-generated repeat transitions, like Ruffle's
+                    // desktop frontend; explicit worker key events are also
+                    // separate transitions. Printable probe tokens may mark a
+                    // release as `hasTextInput`, a protocol choice
+                    // (`avm1_debug_worker.rs`), not desktop input. Games that
+                    // need held-key state read the separate pressed-key table
+                    // through `Key.isDown`.
                     const auto keyPressFires =
                         event.pressed || (flash.codepoint != 0 && event.hasTextInput);
                     for (const auto &set : movie->buttonActionSets.value(keyButton)) {

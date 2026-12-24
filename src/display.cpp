@@ -179,11 +179,10 @@ void QtDisplaySurface::mouseMoveEvent(QMouseEvent *event) {
 
 void QtDisplaySurface::keyPressEvent(QKeyEvent *event) {
     if (inputHandler) {
-        // Suppress OS-generated key transitions, but preserve repeated text
-        // input so holding a printable key still repeats in focused EditText.
-        if (!event->isAutoRepeat())
-            inputHandler("key:" + keyInputToken(*event), 0, 0, true,
-                         int(event->modifiers()));
+        // Forward OS repeats as key transitions too, matching Ruffle's desktop
+        // frontend. EditText still receives printable text as a separate event.
+        inputHandler("key:" + keyInputToken(*event), 0, 0, true,
+                     int(event->modifiers()));
         if (hasPrintableTextInput(*event))
             inputHandler("text:" + event->text(), 0, 0, true,
                          int(event->modifiers()));
@@ -192,7 +191,7 @@ void QtDisplaySurface::keyPressEvent(QKeyEvent *event) {
 }
 
 void QtDisplaySurface::keyReleaseEvent(QKeyEvent *event) {
-    if (inputHandler && !event->isAutoRepeat())
+    if (inputHandler)
         inputHandler("key:" + keyInputToken(*event), 0, 0, false,
                      int(event->modifiers()));
     event->accept();
