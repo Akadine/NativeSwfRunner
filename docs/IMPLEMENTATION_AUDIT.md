@@ -40,7 +40,7 @@ under the pointer. Both engines report the same values and render the same
 interaction; the user confirmed it is working. No runtime change was needed.
 
 Validation: the focused dual-engine probe is
-`debug-tmp/duel-baseball-play-follow.probe.txt`; runtime-tests, CTest, the full
+`debug-tmp/baseball/duel-baseball-play-follow.probe.txt`; runtime-tests, CTest, the full
 dual-engine fixture suite, and the Release rebuild are recorded in `TODO.txt`.
 
 ## 2026-12-23: beermat multiline instruction wrapping
@@ -57,37 +57,41 @@ they remain visible in narrow fields.
 `edit-text-word-wrap-demo.swf` pins a CR-separated multiline field with
 WordWrap and verifies text appears below its first line. The frame-60 duel
 shows the beermat instructions as separate readable rows instead of overlapping
-(`debug-tmp/nsr-beermat-fixed-intro.frame` and
-`debug-tmp/ruffle-beermat-fixed-intro.frame.png`).
+(`debug-tmp/beermat/nsr-beermat-fixed-intro.frame` and
+`debug-tmp/beermat/ruffle-beermat-fixed-intro.frame.png`).
 
 Validation: runtime-tests pass 2,731 assertions; CTest passes 4/4; the full
 fixture sweep passes 147 fixtures × 2 engines with zero failures. The Release
 `native-swf-runner` was rebuilt in `build/` with diagnostics/scalars off; no
 Release fixture tests were run.
 
-## 2026-12-23: bowling ball-and-pin timing
+## 2026-12-23: bowling pin-render slowdown
 
-Replayed `bowling-(0001).swf` from its menu: start a new game at stage
-`(74,148)`, wait 30 frames, hold GO at `(82,369)` for 60 frames, release, then
-capture at +60, +120, and +180 frames. The NSR/Ruffle animation state is
-aligned: `rzut1`'s active shot child is at frame 4 in every sample; pin `K1` is
-at frame 1 at +60 and frame 108 at +120/+180, with matching position
-`(218.6,169.9)`. Root frames also match at 45, 54, and 34. The workers differ by
-one in their total-frame counter because Ruffle primes one startup frame, not
-because the shot or pin animation runs slower. No engine physics change was
-warranted.
+Replayed `bowling-(0001).swf` with an off-yellow 25-frame GO hold, then a
+second roll and the next-turn reset. The slowdown was in rendering, not pin
+physics: each active pin's shape 280 carries a bitmap fill, and the renderer
+was converting and color-transforming all 1024×768 texels again for every pin
+draw. Profiling measured about 120 ms per pin in Debug. `Movie::drawCharacter`
+now caches transformed bitmap texels by bitmap ID and the complete color
+transform, with a 16-entry/32 MiB bound. The cold conversion uses direct
+ARGB32 scanlines while preserving the existing per-channel rounding and clamp.
 
-The live-speed concern is build-sensitive. The same 200-frame benchmark takes
-11.729 s in the Debug `build-container/` tree (58.645 ms/frame, 10.538 s in
-rendering), but 2.794 s in the Release `build/` tree (13.970 ms/frame, 2.636 s
-rendering). Release therefore stays within the SWF's 20 FPS budget; Debug falls
-slightly below it for this render-heavy title. Probe and captures are under
-`debug-tmp/bowling-0001-*`.
+The Release worker was measured at its default 2.25× scale using raw RGBA
+frames (5,132,160 bytes each). Ready renders warm to a 52.3 ms median; after
+the first partial hit, the median is 54.2 ms, the second-roll median is 52.6
+ms, and the next-turn median is 52.6 ms. Cold first renders after the hits
+were 74.9 ms and 57.0 ms, comparable to the 72.4 ms cold ready render. The
+repeated pin draws no longer keep the game slow. Route and measurements are in
+`debug-tmp/bowling-0001/`.
+
+`clipped-bitmap-fill-demo.swf` now draws two instances of the same tinted
+bitmap fill, and `runtime-tests` pins both pixels to `(60,201,235)`. This
+covers the transformed-image cache miss and reuse paths.
 
 Validation: runtime-tests pass 2,731 assertions; CTest passes 4/4; the full
 fixture suite passes 147 fixtures × 2 engines with zero failures. The Release
-runner target was built in `build/` with diagnostics/scalars off; no Release
-fixture tests were run.
+runner and runtime-tests targets were rebuilt in `build/` with diagnostics and
+scalars off; no Release fixture tests were run.
 
 ## 2026-12-23: actionless DefineButton2 input safety
 

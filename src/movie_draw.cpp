@@ -25,16 +25,16 @@
 #include <functional>
 #include <limits>
 namespace nsr {
+static int transformedChannel(int value, double mul, double add) {
+    return std::clamp(int(std::lround(value * mul + add)), 0, 255);
+}
 static QColor transformedColor(const QColor &source, const QVector3D &mul, const QVector3D &add,
                                double alphaMul = 1., double alphaAdd = 0.) {
-    auto channel = [&](int value, int axis) {
-        return std::clamp(int(std::lround(value * mul[axis] + add[axis])), 0, 255);
-    };
     QColor result = source;
-    result.setRed(channel(source.red(), 0));
-    result.setGreen(channel(source.green(), 1));
-    result.setBlue(channel(source.blue(), 2));
-    result.setAlpha(std::clamp(int(std::lround(source.alpha() * alphaMul + alphaAdd)), 0, 255));
+    result.setRed(transformedChannel(source.red(), mul.x(), add.x()));
+    result.setGreen(transformedChannel(source.green(), mul.y(), add.y()));
+    result.setBlue(transformedChannel(source.blue(), mul.z(), add.z()));
+    result.setAlpha(transformedChannel(source.alpha(), alphaMul, alphaAdd));
     return result;
 }
 /** Device pixels per shape pixel for the placement a painter is currently at.
@@ -293,13 +293,56 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     // huge background free of a per-texel pass).
                     if (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0) ||
                         alphaMul != 1. || alphaAdd != 0.) {
-                        auto image = images[layer.fill.bitmap].convertToFormat(QImage::Format_ARGB32);
-                        for (int y = 0; y < image.height(); ++y)
-                            for (int x = 0; x < image.width(); ++x)
-                                image.setPixelColor(x, y,
-                                                    transformedColor(image.pixelColor(x, y), colorMul, colorAdd,
-                                                                     alphaMul, alphaAdd));
-                        brush = QBrush(image);
+                        const auto transformKey =
+                            QStringLiteral("%1:%2:%3:%4:%5:%6:%7:%8:%9")
+                                .arg(layer.fill.bitmap)
+                                .arg(colorMul.x(), 0, 'g', 17)
+                                .arg(colorMul.y(), 0, 'g', 17)
+                                .arg(colorMul.z(), 0, 'g', 17)
+                                .arg(colorAdd.x(), 0, 'g', 17)
+                                .arg(colorAdd.y(), 0, 'g', 17)
+                                .arg(colorAdd.z(), 0, 'g', 17)
+                                .arg(alphaMul, 0, 'g', 17)
+                                .arg(alphaAdd, 0, 'g', 17);
+                        auto transformed = transformedBitmapCache.constFind(transformKey);
+                        if (transformed == transformedBitmapCache.cend()) {
+                            auto image = images[layer.fill.bitmap].convertToFormat(
+                                QImage::Format_ARGB32);
+                            for (int y = 0; y < image.height(); ++y) {
+                                auto *pixels = reinterpret_cast<QRgb *>(image.scanLine(y));
+                                for (int x = 0; x < image.width(); ++x) {
+                                    const auto source = pixels[x];
+                                    pixels[x] = qRgba(
+                                        transformedChannel(qRed(source), colorMul.x(), colorAdd.x()),
+                                        transformedChannel(qGreen(source), colorMul.y(), colorAdd.y()),
+                                        transformedChannel(qBlue(source), colorMul.z(), colorAdd.z()),
+                                        transformedChannel(qAlpha(source), alphaMul, alphaAdd));
+                                }
+                            }
+                            constexpr qsizetype cacheLimitBytes = 32 * 1024 * 1024;
+                            const auto imageBytes = image.sizeInBytes();
+                            if (imageBytes <= cacheLimitBytes) {
+                                while (!transformedBitmapCacheOrder.isEmpty() &&
+                                       (transformedBitmapCache.size() >= 16 ||
+                                        transformedBitmapCacheBytes + imageBytes >
+                                            cacheLimitBytes)) {
+                                    const auto evictedKey =
+                                        transformedBitmapCacheOrder.takeFirst();
+                                    const auto evicted =
+                                        transformedBitmapCache.find(evictedKey);
+                                    if (evicted != transformedBitmapCache.end()) {
+                                        transformedBitmapCacheBytes -= evicted->sizeInBytes();
+                                        transformedBitmapCache.erase(evicted);
+                                    }
+                                }
+                                transformedBitmapCache.insert(transformKey, image);
+                                transformedBitmapCacheOrder.push_back(transformKey);
+                                transformedBitmapCacheBytes += imageBytes;
+                            }
+                            brush = QBrush(image);
+                        } else {
+                            brush = QBrush(transformed.value());
+                        }
                         brush.setTransform(layer.fill.transform);
                     }
                 }
@@ -1264,6 +1307,9 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     if (placementCacheSourceHash != hash || placementCacheSize != size ||
         placementCacheQuality != stageQuality->mode) {
         placementBitmapCache.clear();
+        transformedBitmapCache.clear();
+        transformedBitmapCacheOrder.clear();
+        transformedBitmapCacheBytes = 0;
         placementCacheSourceHash = hash;
         placementCacheSize = size;
         placementCacheQuality = stageQuality->mode;

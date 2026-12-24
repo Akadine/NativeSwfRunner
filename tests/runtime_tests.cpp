@@ -6649,9 +6649,11 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Gradient fill demo was not playable or renderable");
         s.open(dir + "/clipped-bitmap-fill-demo.swf");
+        const auto clippedBitmapImage = s.movie->render(0, {650, 550});
         check(s.playable && s.movie->warnings.join(" ").indexOf("Clipped bitmap") < 0 &&
-                  !s.movie->render(0, {650, 550}).isNull(),
-              "Clipped bitmap fill edge case was not playable");
+                  clippedBitmapImage.pixelColor(110, 110) == QColor(60, 201, 235) &&
+                  clippedBitmapImage.pixelColor(160, 110) == QColor(60, 201, 235),
+              "Clipped bitmap fill color transform or cache reuse failed");
         s.open(dir + "/gradient-flags-demo.swf");
         check(s.playable && s.movie->warnings.join(" ").indexOf("gradient interpolation") < 0 &&
                   !s.movie->render(0, {650, 550}).isNull(),

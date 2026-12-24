@@ -14,6 +14,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QSet>
+#include <QStringList>
 #include <QVector3D>
 #include <flashlite/swf.h>
 #include <array>
@@ -734,6 +735,9 @@ struct Movie {
     // resource or mutating an asset generation that may be cached.
     void invalidatePlacementCache() const {
         placementBitmapCache.clear();
+        transformedBitmapCache.clear();
+        transformedBitmapCacheOrder.clear();
+        transformedBitmapCacheBytes = 0;
         placementCacheSourceHash.clear();
         placementCacheSize = {};
     }
@@ -742,6 +746,11 @@ struct Movie {
     QSet<uint16_t> defined;
     mutable unsigned renderBudget = 0;
     mutable QHash<quint64, QImage> placementBitmapCache;
+    // Reuse transformed texels across repeated instances instead of rescanning
+    // a large source bitmap for each draw.
+    mutable QHash<QString, QImage> transformedBitmapCache;
+    mutable QStringList transformedBitmapCacheOrder;
+    mutable qsizetype transformedBitmapCacheBytes = 0;
     mutable StageQuality::Mode placementCacheQuality = StageQuality::High;
     mutable QHash<uint16_t, uint8_t> buttonVisualStates;
     mutable QHash<uint16_t, uint64_t> buttonVisualFrameTicks;

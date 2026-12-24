@@ -1130,7 +1130,8 @@ gradient_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(55, 201, 235, 1, T
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'gradient-demo.swf').write_bytes(swf(movie(gradient_tags)))
 clipped_fill=(tag(20,u16(10)+lossless[0][2])+tag(32,square_bitmap())+
-              tag(26,bytes([6])+u16(1)+u16(20)+matrix(2000,2000))+tag(1))
+              tag(26,bytes([14])+u16(1)+u16(20)+matrix(2000,2000)+rgb_transform())+
+              tag(26,bytes([14])+u16(2)+u16(20)+matrix(3000,2000)+rgb_transform())+tag(1))
 (out/'clipped-bitmap-fill-demo.swf').write_bytes(swf(movie(clipped_fill)))
 gradient_flags=(tag(32,square(55,201,235,21,True).replace(bytes([0x02,0]),bytes([0x32,0]),1))+
                 tag(26,bytes([6])+u16(1)+u16(21)+matrix(2000,2000))+tag(1))
