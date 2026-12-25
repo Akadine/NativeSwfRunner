@@ -1344,7 +1344,9 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     const bool smooth = stageQuality->mode != StageQuality::Low;
     // Each supersample is a point; resolve the grid once after the full scene is drawn.
     p.setRenderHint(QPainter::Antialiasing, directAntialias);
-    p.setRenderHint(QPainter::TextAntialiasing, directAntialias);
+    // SWF text glyphs use binary pixel-center coverage; keep Qt's glyph hint
+    // separate from vector-edge antialiasing on high-density output.
+    p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {
