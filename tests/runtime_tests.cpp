@@ -7843,6 +7843,32 @@ int main(int argc, char **argv) {
         check(s.playable && replC3 && *replC3 &&
                   nsr::avmNumber(replC3Frame) == 2. && !nsr::avmTruthy(replC3Playing),
               "The seek re-placement of the removed grandchild left its seeked entry unrun at the seek");
+        {
+            const auto pin = QJsonDocument::fromJson(bytes(
+                dir + "/avm1-root-goto-skips-remove-replacement-entry-demo.assertions.json")).object();
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Info);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            nsr::Session skippedRemoveSession;
+            skippedRemoveSession.open(
+                dir + "/avm1-root-goto-skips-remove-replacement-entry-demo.swf");
+            skippedRemoveSession.resume();
+            skippedRemoveSession.advanceFrames(2);
+            logger.setSink({});
+            logger.setMinimum(nsr::LogLevel::Debug);
+            const auto expectedTrace = pin.value("avm1_trace").toString().split('\n');
+            const auto rootValue = skippedRemoveSession.avm1GlobalProperty("_root");
+            const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
+            check(skippedRemoveSession.playable &&
+                      traceMessages == expectedTrace && root && *root &&
+                      nsr::avmNumber((*root)->get("currentFrame")) == 4.,
+                  qPrintable(QString("A root GotoFrame that skipped RemoveObject2 did not run the replacement's frame-1 entry: %1")
+                                 .arg(traceMessages.join(QStringLiteral(" | ")))));
+        }
         const auto rootActionOrderSpeed = s.speed;
         s.speed = 1.;
         s.open(dir + "/avm1-root-action-before-placement-demo.swf");
@@ -7868,6 +7894,14 @@ int main(int argc, char **argv) {
         check(s.playable && freshNestedOrderRoot && *freshNestedOrderRoot &&
                   nsr::avmNumber((*freshNestedOrderRoot)->get("order")) == 12.,
               "A new nested clip's frame-1 entry ran after an older sibling's frame entry");
+        s.open(dir + "/avm1-first-div-entry-order-demo.swf");
+        s.advance(1. / s.movie->swf.fps);
+        const auto firstDivOrderValue = s.avm1GlobalProperty("_root");
+        const auto firstDivOrderRoot =
+            std::get_if<nsr::AvmObjectPtr>(&firstDivOrderValue);
+        check(s.playable && firstDivOrderRoot && *firstDivOrderRoot &&
+                  nsr::avmNumber((*firstDivOrderRoot)->get("order")) == 412356.,
+              "A nested goto did not preserve placement-path order around its destination");
         s.speed = rootActionOrderSpeed;
         // The next-frame seek variant of the seeked-placement entry rung (cf23): the container's
         // frame-3 seek re-enters `m`'s placing frame and the placement pass re-places the REMOVED

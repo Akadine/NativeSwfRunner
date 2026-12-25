@@ -1,5 +1,8 @@
 # NativeSwfRunner implementation audit
 
+See [`RULED_OUT.md`](RULED_OUT.md) for measured approaches that were reverted
+or not retained.
+
 ## 2026-12-24: digininja target lookup and first-div
 
 The headless route (play, hold Up for five frames, release Up, then press
@@ -84,6 +87,97 @@ writes. The new wide-translation fixture covers out-of-range script-set `_x`/
 passes 4/4, and the full fixture sweep passes 148 fixtures × 2 engines with
 zero failures. Release `native-swf-runner` and `runtime-tests` targets rebuilt
 in `build/` with diagnostics/scalars off; Release fixture tests are omitted.
+
+## 2026-12-25: alphabase56 nested-goto first-div ordering
+
+The `first-div-entry-order.probe` route into the reported `alphabase56.swf`
+room first diverged at normalized row 3350: NSR ran `rotat.move` frame 1's
+Stop before the pending `neso` frame-1 action, while Ruffle ran the nested
+`rotat/move` entry before `neso`. The destination was sought by the existing
+`x0y0` frame-10 action while its placement-born descendants were still queued.
+The previous Release result was reproduced as `order=421365`; Ruffle's
+result is `order=412356`. The first three digits distinguish pending
+Rotat/Move/Neso entries; the final three verify that direct siblings in the
+Move destination keep their authored PlaceObject tag order even when their
+display depths are reversed.
+
+`DeferredFrameScript` now records the action clip/frame responsible for a
+nested navigation. `reorderAvm1GotoBindEntries` uses that owner frame to
+order matching placement-born entries around the goto destination by their
+hierarchical `__timelinePlacementTagOrder` path. This drains a placed child's
+subtree before the parent's next placement while retaining direct siblings'
+tag order; sorting by depth alone reverses the fixture's Move children and is
+incorrect. The generated `avm1-first-div-entry-order-demo.swf` pins
+`order=412356`; old Release gives `421365`, and the fixed Debug runner matches
+Ruffle. Replaying the live route now produces 12,741 normalized rows on each
+engine with `first_div=None`, resolving both the original row-3350 mismatch
+and the deeper `degrad` versus `corps/tire` row-3367 mismatch.
+The separate no-SPACE window (`space-after-demo-state.probe`) still reports
+`first_div=18897`: NSR's `objets.x0y1.instance9` Stop precedes Ruffle's
+`gentil.x0y1.rotat.move.perso.marche.degrad` frame action. Adobe SWF 19 §7.4
+(`docs/swf-spec-19.txt:1757-1760`) says triggered actions are added to an
+action list and drained until empty, but does not define a destination-sequence
+sort. Ruffle's `Avm1::run_frame` traverses `clip_exec_list`
+(`../RuffleTrace/core/src/avm1/runtime.rs:502-548`), `MovieClip::do_action`
+appends frame actions, and `ActionQueue::queue_action`/`pop_action` use
+`push_back`/`pop_front` (`../RuffleTrace/core/src/context.rs:524-568`); Goto
+destination actions use that same FIFO queue. The destination clip's own
+instantiation sequence therefore must not reorder an already queued action.
+
+The focused NSR queue trace shows the Stop destination was queued from
+`instance9` at sim 48 (source sequence 699, action sequence 1651); the next
+regular `degrad` frame-2 entry has sequence 2358 at sim 49. The route still
+diverges, so the unresolved part is the source-Goto/pass timing, not the nested
+placement-order fix. A sequence/pass assignment was added to newly queued
+`runParentFrameScript` entries, but this route does not enqueue that path during
+an active player pass and the change does not move `first_div`. Keep the live
+remainder open; do not change script frame counts or add a placement-path
+filter. An attempted sequence/pass assignment for queued
+`runParentFrameScript` entries was ruled out and reverted: the live route did
+not enqueue that path during an active player pass, and its first-divergence
+row stayed 18897. Likewise, suppressing Goto destinations during the pre-root
+drain and leaving them for the post-root drain had no effect. Keep the next
+investigation on the source Goto's actual pass slot and Ruffle's action-queue
+entry, not on either neutral change. The later Ruffle `degrad` entry originates
+in the normal global-list pass: `degrad` frame 1 queues frame 2 before the
+later `x0y1` visits (exec orders 136 and 253), then the action waits for FIFO
+dispatch. NSR's next aligned entry is a `source=regular` frame-2 entry at sim
+49/sequence 2358; its earlier sim-48 entry is a separate loop iteration. The
+`instance9` Goto destination Stop falls between them in NSR. Before SPACE,
+both root playheads are at frame 36, but `frames_advanced_total` is 70/71; do
+not paper over that observation with tick shifting. The next question is why
+the normal `degrad` entry reaches Ruffle's queue one pass before NSR's matching
+regular entry.
+A generated Goto-bound-child control now
+pins Ruffle's queue order at `order=243`; promoting that child to the regular
+pass by its clip sequence regressed NSR to `order=234`, so that candidate was
+reverted as well. The control remains green with the current behavior. Fixture
+generation reported zero validation failures; runtime-tests passed 2,764
+assertions; CTest passed 4/4 in the container and `audio-backend` passed 1/1 on
+the host.
+
+## 2026-12-25: root Goto over a removed depth and sibling Goto Stop ordering
+
+The imported Ruffle order fixtures `execution_order1-4`, `goto_execution_order`,
+`goto_execution_order2`, and `goto_advance1` passed NSR. `goto_advance2` was red:
+Ruffle traced its one-frame child twice, while NSR traced it once. Its root Goto
+skips an authored RemoveObject2 and lands on a new placement at the same depth;
+the binder had kept the old instance because its object still had
+`__timelinePlaced=true`. `refreshBoundTimeline` now treats a changed placement
+birth after a prior depth removal as a one-time fresh lifetime, unplaces the
+reused subtree, and runs the new frame-1 entry. The generated
+`avm1-root-goto-skips-remove-replacement-entry-demo.swf` pins both trace lines
+and the destination frame. The imported `goto_advance2` now passes.
+
+`avm1-goto-destination-stop-player-pass-order-demo.swf` separately places a
+regular sibling action and a sibling Goto source/destination; both engines
+preserve the expected `order=23` (regular action before destination Stop). This
+is a positive control, not a reproduction of the live mismatch. The
+alphabase56 route still diverges at `first_div=18897` after this change. The
+targeted imported ordering/advance fixtures are 8/8 green; the Debug suite
+reports 2,769 runtime assertions, CTest 5/5, and 157 fixture pairs with zero
+failures. `make_fixtures.py` now runs `emit_assertions.py` after generation so
+these regression pins are refreshed by the single documented generator command.
 
 ## 2026-12-23: retain FrameLabel aliases for AVM1 ActionCall
 

@@ -9,7 +9,7 @@ aming disagrees with docs/swf-spec-19.txt is a fixture bug to fix here, not an e
 copy (see also the header-frame-count rule: the ShowFrame count must match the header).
 """
 from pathlib import Path
-import struct, zlib, lzma, math, json, shutil
+import struct, zlib, lzma, math, json, shutil, subprocess, sys
 import tempfile
 # tests/swf_builder.py carries the corpus-tested tag encoders and payload
 # validator (imported here so generated fixtures can be cross-checked), and
@@ -2649,6 +2649,19 @@ cf16_root_tags = (tag(39, cf16_c_sprite) + tag(39, cf16_k_sprite) +
                   doAction(cf16_seek) + tag(1))
 (out/'avm1-seek-replacement-after-remove-entry-demo.swf').write_bytes(
     swf(movie(cf16_root_tags, frames=3), version=3))
+# A root GotoFrame can skip over an authored RemoveObject2 and land on a
+# same-depth replacement. The replacement is a new instance even though the
+# timeline binder reuses its AvmObject; its frame-1 Trace must run again.
+cf22_child_entry = avm1_long_action(0x96, b'\0child frame 1\0') + bytes([0x26, 0])
+cf22_child_sprite = (u16(96) + u16(1) + doAction(cf22_child_entry) + tag(1) + tag(0))
+cf22_root_tags = (
+    tag(39, cf22_child_sprite) +
+    tag(26, bytes([0x06]) + u16(1) + u16(96) + matrix(0, 0)) + tag(1) +
+    doAction(avm1_long_action(0x81, u16(3)) + bytes([0])) + tag(1) +
+    tag(28, u16(1)) + tag(1) +
+    tag(26, bytes([0x06]) + u16(1) + u16(96) + matrix(0, 0)) + tag(1))
+(out/'avm1-root-goto-skips-remove-replacement-entry-demo.swf').write_bytes(
+    swf(movie(cf22_root_tags, frames=4), version=3))
 # The fresh-replacement entry restart (cf17): a fresh placement runs its frame-1 entry AT the
 # placement refresh, and a loop's re-placement after an unplace is a FRESH instantiation again
 # -- the reference builds a new object at frame 1 and re-runs the entry Stop, so the goto's
@@ -4998,6 +5011,143 @@ goto_nested_order_movie = (
     tag(1))
 (out/'avm1-root-fresh-nested-entry-order-demo.swf').write_bytes(
     swf(movie(goto_nested_order_movie, frames=3)))
+# The first_div queue shape: a root goto enters x0y0's frame 10, whose action
+# seeks a fresh nested move child while rotat/move/neso frame-1 entries are
+# pending. Ruffle drains those placements in depth-first order and leaves the
+# goto destination after them and keeps the destination's child tag order;
+# the marker is 412356 rather than FIFO's 421365.
+first_div_entry_move = tag(
+    39, u16(530) + u16(2) +
+    doAction(append_root_order_digit(1) + bytes([0x07, 0])) + tag(1) +
+    tag(43, b'two\0') +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) +
+    tag(26, bytes([38]) + u16(9) + u16(534) + matrix(0, 0) + b'late\0') +
+    tag(26, bytes([38]) + u16(3) + u16(535) + matrix(0, 0) + b'early\0') +
+    tag(1) + tag(0))
+first_div_entry_neso = tag(
+    39, u16(531) + u16(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+first_div_entry_late = tag(
+    39, u16(534) + u16(1) +
+    doAction(append_root_order_digit(5)) + tag(1) + tag(0))
+first_div_entry_early = tag(
+    39, u16(535) + u16(1) +
+    doAction(append_root_order_digit(6)) + tag(1) + tag(0))
+first_div_entry_rotat = tag(
+    39, u16(533) + u16(1) +
+    doAction(append_root_order_digit(4) + bytes([0x07, 0])) +
+    tag(26, bytes([38]) + u16(1) + u16(530) + matrix(0, 0) + b'move\0') +
+    tag(1) + tag(0))
+first_div_entry_x0y0_action = (
+    avm1_long_action(0x8b, b'rotat/move\0') +
+    avm1_long_action(0x8c, b'two\0') +
+    avm1_long_action(0x8b, b'\0'))
+first_div_entry_x0y0 = tag(
+    39, u16(532) + u16(10) +
+    tag(1) * 9 + tag(43, b'go\0') +
+    doAction(first_div_entry_x0y0_action) +
+    tag(26, bytes([38]) + u16(1) + u16(533) + matrix(0, 0) + b'rotat\0') +
+    tag(26, bytes([38]) + u16(18) + u16(531) + matrix(0, 0) + b'neso\0') +
+    tag(1) + tag(0))
+first_div_entry_root_action = (
+    avm1_long_action(0x8b, b'/\0') +
+    avm1_push_string('order') + avm1_push_s32(0) + bytes([0x1d]) +
+    avm1_long_action(0x8b, b'\0') +
+    avm1_long_action(0x8b, b'x0y0\0') +
+    avm1_long_action(0x8c, b'go\0') +
+    avm1_long_action(0x8b, b'/\0') + bytes([0x07]))
+first_div_entry_root = (
+    first_div_entry_move + first_div_entry_neso + first_div_entry_late +
+    first_div_entry_early + first_div_entry_rotat +
+    first_div_entry_x0y0 +
+    tag(26, bytes([38]) + u16(1) + u16(532) + matrix(0, 0) + b'x0y0\0') +
+    doAction(first_div_entry_root_action) + tag(1))
+(out/'avm1-first-div-entry-order-demo.swf').write_bytes(
+    swf(movie(first_div_entry_root, frames=1), version=4))
+# A script-authored GotoFrame can re-enter a clip while the global player pass
+# still has sibling frame actions pending. The destination entry must retain
+# the clip's execution-list sequence and run before an older sibling's Stop.
+def goto_queue_set_root(name, value):
+    return (avm1_long_action(0x8b, b'/\0') + avm1_push_string(name) +
+            avm1_push_s32(value) + bytes([0x1d]) +
+            avm1_long_action(0x8b, b'\0'))
+
+goto_queue_degrad = tag(
+    39, u16(540) + u16(2) +
+    doAction(append_root_order_digit(1)) + tag(1) +
+    doAction(goto_queue_set_root('order', 0) +
+             avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + tag(0))
+goto_queue_sibling = tag(
+    39, u16(541) + u16(2) + tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07])) + tag(1) + tag(0))
+goto_queue_order_root = (
+    order_shapes + goto_queue_degrad + goto_queue_sibling +
+    doAction(goto_queue_set_root('order', 0)) +
+    tag(26, bytes([38]) + u16(1) + u16(541) + matrix(0, 0) + b'sibling\0') +
+    tag(26, bytes([38]) + u16(2) + u16(540) + matrix(0, 0) + b'degrad\0') +
+    tag(1) + tag(1))
+(out/'avm1-clip-goto-player-pass-order-demo.swf').write_bytes(
+    swf(movie(goto_queue_order_root, frames=2), version=4))
+# A timeline Goto can bind a fresh child while a player pass is draining. Ruffle
+# keeps its first-frame action behind the already queued root action; this
+# fixture pins that FIFO order and catches promoting the child by its fresh
+# global clip sequence ahead of the root action.
+bound_child_pass_sprite = tag(
+    39, u16(542) + u16(1) +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+bound_parent_pass_sprite = tag(
+    39, u16(543) + u16(2) +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    tag(26, bytes([38]) + u16(1) + u16(542) + matrix(0, 0) + b'boundChild\0') +
+    tag(1) + tag(0))
+bound_trigger_pass_actions = (
+    avm1_long_action(0x8b, b'../boundParent\0') +
+    avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+    bytes([0x07, 0]))
+bound_trigger_pass_sprite = tag(
+    39, u16(544) + u16(2) + tag(1) +
+    doAction(bound_trigger_pass_actions) + tag(1) + tag(0))
+bound_regular_pass_sprite = tag(
+    39, u16(545) + u16(2) + tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+bound_child_player_pass_root = (
+    order_shapes + bound_child_pass_sprite + bound_parent_pass_sprite +
+    bound_trigger_pass_sprite + bound_regular_pass_sprite +
+    doAction(goto_queue_set_root('order', 0)) +
+    tag(26, bytes([38]) + u16(1) + u16(543) + matrix(0, 0) + b'boundParent\0') +
+    tag(26, bytes([38]) + u16(2) + u16(544) + matrix(0, 0) + b'boundTrigger\0') +
+    tag(26, bytes([38]) + u16(3) + u16(545) + matrix(0, 0) + b'regular\0') +
+    tag(1) +
+    doAction(append_root_order_digit(4) + bytes([0x07, 0])) + tag(1))
+(out/'avm1-goto-bound-child-player-pass-order-demo.swf').write_bytes(
+    swf(movie(bound_child_player_pass_root, frames=2), version=4))
+# An older regular clip action remains pending when a newer sibling's timeline
+# Goto queues a stopped destination frame. The reference drains that regular
+# action before the Goto destination's Stop, preserving FIFO order.
+goto_stop_destination_sprite = tag(
+    39, u16(546) + u16(2) +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_stop_regular_sprite = tag(
+    39, u16(547) + u16(2) + tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_stop_source_actions = (
+    avm1_long_action(0x8b, b'../destination\0') +
+    avm1_long_action(0x81, u16(1)) + bytes([0x06, 0]))
+goto_stop_source_sprite = tag(
+    39, u16(548) + u16(2) + tag(1) +
+    doAction(goto_stop_source_actions) + tag(1) + tag(0))
+goto_stop_player_pass_root = (
+    order_shapes + goto_stop_destination_sprite + goto_stop_regular_sprite +
+    goto_stop_source_sprite +
+    doAction(goto_queue_set_root('order', 0)) +
+    tag(26, bytes([38]) + u16(1) + u16(547) + matrix(0, 0) + b'regular\0') +
+    tag(26, bytes([38]) + u16(2) + u16(548) + matrix(0, 0) + b'source\0') +
+    tag(26, bytes([38]) + u16(3) + u16(546) + matrix(0, 0) + b'destination\0') +
+    tag(1) + tag(1))
+(out/'avm1-goto-destination-stop-player-pass-order-demo.swf').write_bytes(
+    swf(movie(goto_stop_player_pass_root, frames=2), version=3))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets
@@ -9136,3 +9286,5 @@ if __name__=='__main__':
     import_ruffle_fixtures()
     print('Generated', sum(name.endswith('.swf') for name in generated),
           'root fixture SWFs in', fixture_dir)
+    subprocess.run([sys.executable, str(Path(__file__).with_name('emit_assertions.py'))],
+                   check=True)

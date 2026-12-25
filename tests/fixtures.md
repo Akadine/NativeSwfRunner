@@ -5,12 +5,11 @@ or add them to Git.
 
 ## Generate fixtures and assertions
 
-From the repository root, regenerate the NativeSwfRunner fixtures and supported local Ruffle AVM1
-trace fixtures, then emit all assertion JSON:
+From the repository root, regenerate the NativeSwfRunner fixtures, supported local Ruffle AVM1
+trace fixtures, and all assertion JSON in one command:
 
 ```sh
 python3 tests/make_fixtures.py
-python3 tests/emit_assertions.py
 ```
 
 NativeSwfRunner-authored SWFs are written into `tests/fixtures/`. Supported Ruffle SWFs and their
@@ -19,7 +18,8 @@ Ruffle's `test.toml` and expected-output files. The imported fixture sources rem
 `../RuffleTrace` checkout. Unsupported Ruffle cases remain listed by
 `python3 tests/import_ruffle_fixtures.py --list` for adapter work.
 
-`tests/emit_assertions.py` is the only writer of fixture assertion JSON:
+At the end of generation, `tests/make_fixtures.py` invokes `tests/emit_assertions.py`, the only
+writer of fixture assertion JSON:
 
 - Hand-authored fixture scalar checks come from its `EXPECT` table and are emitted beside the
   root-level generated SWFs.

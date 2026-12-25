@@ -249,6 +249,126 @@ void Session::reorderAvm1GotoBindEntries(
     }
     if (destinationIndex < 0)
         return;
+    const auto actionTarget = queue[destinationIndex].navigationActionTarget;
+    const auto actionFrame = queue[destinationIndex].navigationActionFrame;
+    if (actionTarget && actionTarget != target) {
+        // The reference drains a placed child's subtree before the parent's
+        // next placement, while preserving direct siblings' authored tag order.
+        using PlacementOrderPath = std::vector<uint64_t>;
+        const auto placementOrderPath =
+            [actionTarget](const AvmObjectPtr &object)
+                -> std::optional<std::pair<PlacementOrderPath, AvmObjectPtr>> {
+            PlacementOrderPath reversed;
+            auto current = object;
+            AvmObjectPtr topChild;
+            while (current && current != actionTarget) {
+                topChild = current;
+                const auto tagOrderValue = current->get(
+                    QStringLiteral("__timelinePlacementTagOrder"));
+                const auto tagOrder = std::get_if<double>(&tagOrderValue);
+                const auto order = tagOrder
+                                       ? *tagOrder
+                                       : avmNumber(current->get(
+                                             QStringLiteral("__timelineDepth")));
+                reversed.push_back(uint64_t(std::max(0., order)));
+                const auto parentValue = current->get(QStringLiteral("parent"));
+                const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+                current = parent ? *parent : AvmObjectPtr{};
+            }
+            if (current != actionTarget)
+                return std::nullopt;
+            std::reverse(reversed.begin(), reversed.end());
+            return std::make_pair(std::move(reversed), topChild);
+        };
+        const auto destinationPath = placementOrderPath(target);
+        if (destinationPath) {
+            const auto belongsToActionFrame =
+                [actionTarget, actionFrame, &placementOrderPath, &queue](
+                    const DeferredFrameScript &entry) {
+                    if (!entry.hasPlacementBirth || !entry.target ||
+                        !entry.placementOwner)
+                        return false;
+                    if (entry.placementOwner == actionTarget)
+                        return entry.placementBirth == actionFrame;
+                    const auto ownerPath =
+                        placementOrderPath(entry.placementOwner);
+                    if (!ownerPath)
+                        return false;
+                    return std::any_of(
+                        queue.cbegin(), queue.cend(),
+                        [actionTarget, actionFrame, &ownerPath](
+                            const DeferredFrameScript &candidate) {
+                            return candidate.hasPlacementBirth &&
+                                   candidate.placementOwner == actionTarget &&
+                                   candidate.target == ownerPath->second &&
+                                   candidate.placementBirth == actionFrame;
+                        });
+                };
+            struct OrderedEntry {
+                DeferredFrameScript entry;
+                PlacementOrderPath path;
+            };
+            QVector<OrderedEntry> beforeEntries;
+            QVector<OrderedEntry> afterEntries;
+            QVector<qsizetype> beforeSlots;
+            QVector<qsizetype> afterSlots;
+            for (qsizetype index = 0; index < queue.size(); ++index) {
+                const auto &entry = queue[index];
+                if (!entry.hasPlacementBirth ||
+                    entry.order == destinationEntryOrder ||
+                    !entry.target || !belongsToActionFrame(entry))
+                    continue;
+                const auto path = placementOrderPath(entry.target);
+                if (!path)
+                    continue;
+                auto &entries = entry.order < destinationEntryOrder
+                                    ? beforeEntries
+                                    : afterEntries;
+                auto &slots = entry.order < destinationEntryOrder
+                                  ? beforeSlots
+                                  : afterSlots;
+                slots.push_back(index);
+                entries.push_back({entry, path->first});
+            }
+            const auto sortGroup = [&](QVector<OrderedEntry> &entries,
+                                       const QVector<qsizetype> &slots,
+                                       const char *phase) {
+                std::sort(entries.begin(), entries.end(),
+                          [](const OrderedEntry &a, const OrderedEntry &b) {
+                              if (a.path != b.path)
+                                  return std::lexicographical_compare(
+                                      a.path.begin(), a.path.end(),
+                                      b.path.begin(), b.path.end());
+                              return a.entry.order < b.entry.order;
+                          });
+                if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE")) {
+                    std::string detail =
+                        "goto-bind-order phase=" + std::string(phase) +
+                        " parent=" +
+                        avmString(actionTarget->get(
+                                      QStringLiteral("__timelineInstanceKey")))
+                            .toStdString() +
+                        " frame=" + std::to_string(actionFrame) +
+                        " target=" +
+                        avmString(target->get(
+                                      QStringLiteral("__timelineInstanceKey")))
+                            .toStdString() +
+                        " entries=" + std::to_string(entries.size());
+                    for (const auto &entry : entries)
+                        detail += " -> " +
+                                  avmString(entry.entry.target->get(
+                                                QStringLiteral(
+                                                    "__timelineInstanceKey")))
+                                      .toStdString();
+                    Logger::global().scoped("avm1.queue").debug(detail);
+                }
+                for (qsizetype index = 0; index < entries.size(); ++index)
+                    queue[slots[index]] = entries[index].entry;
+            };
+            sortGroup(beforeEntries, beforeSlots, "before");
+            sortGroup(afterEntries, afterSlots, "after");
+        }
+    }
     QVector<DeferredFrameScript> reordered;
     reordered.reserve(queue.size() - destinationIndex);
     const auto bornBeforeDestination = [destinationFrame, target](
@@ -366,10 +486,12 @@ bool Session::enterAvm1SpriteDestination(
             " scripts=" + std::to_string(destinationScripts.size()));
     // Queue before binding: intermediate-frame children run before the
     // destination entry, while destination-frame children run after it.
+    const bool fromChildTimelineAction =
+        avm1TimelineScriptSource && !avm1CurrentActionIsRoot;
     const auto destinationEntryOrder =
         targetSession->queueAvm1SpriteDestinationScripts(
             target, destination, destinationClamped, selfNavigationInline,
-            destinationScripts);
+            destinationScripts, baseExecutionTarget, fromChildTimelineAction);
     const bool timelineAuthoredSeek = avm1CurrentActionIsRoot ||
         avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
     targetSession->bindAvm1SpriteDestinationFrame(
@@ -402,7 +524,9 @@ bool Session::beginAvm1SpriteFrameEntry() {
 uint64_t Session::queueAvm1SpriteDestinationScripts(
     const AvmObjectPtr &target, uint64_t destination,
     bool destinationClamped, bool selfNavigationInline,
-    const QVector<QByteArray> &destinationScripts) {
+    const QVector<QByteArray> &destinationScripts,
+    const AvmObjectPtr &baseExecutionTarget,
+    bool fromChildTimelineAction) {
     if (destinationClamped || selfNavigationInline || destinationScripts.isEmpty())
         return 0;
 
@@ -415,12 +539,99 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
     deferred.targetSession = this;
     deferred.target = target;
     deferred.frameIndex = uint32_t(destination);
-    deferred.afterPlayerPass = !hostActionQueueActive &&
-                               (avm1DeferLoadedLevelFrameScriptsToHostPass ||
-                                avm1ParentSession != nullptr);
     deferred.afterChildPass = !hostActionQueueActive &&
                               (avm1DeferLoadedLevelFrameScriptsToHostPass ||
                                avm1ParentSession != nullptr);
+    auto actionBase = avm1ExecutionTarget;
+    if (!actionBase || actionBase == target)
+        actionBase = baseExecutionTarget;
+    const auto placementOrderPathFrom = [](const AvmObjectPtr &object,
+                                           const AvmObjectPtr &ancestor)
+        -> std::optional<std::pair<std::vector<uint64_t>, AvmObjectPtr>> {
+        std::vector<uint64_t> reversed;
+        auto current = object;
+        AvmObjectPtr topChild;
+        while (current && current != ancestor) {
+            topChild = current;
+            const auto tagOrderValue = current->get(
+                QStringLiteral("__timelinePlacementTagOrder"));
+            const auto tagOrder = std::get_if<double>(&tagOrderValue);
+            const auto order = tagOrder
+                                   ? *tagOrder
+                                   : avmNumber(current->get(
+                                         QStringLiteral("__timelineDepth")));
+            reversed.push_back(uint64_t(std::max(0., order)));
+            const auto parentValue = current->get(QStringLiteral("parent"));
+            const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+            current = parent ? *parent : AvmObjectPtr{};
+        }
+        if (current != ancestor)
+            return std::nullopt;
+        std::reverse(reversed.begin(), reversed.end());
+        return std::make_pair(std::move(reversed), topChild);
+    };
+    auto actionBasePath = actionBase
+                              ? placementOrderPathFrom(target, actionBase)
+                              : std::nullopt;
+    if (!actionBasePath && baseExecutionTarget &&
+        baseExecutionTarget != actionBase) {
+        actionBase = baseExecutionTarget;
+        actionBasePath = placementOrderPathFrom(target, baseExecutionTarget);
+    }
+    if (actionBasePath && actionBasePath->first.size() > 1) {
+        auto ancestorValue = target->get(QStringLiteral("parent"));
+        auto ancestorObject = std::get_if<AvmObjectPtr>(&ancestorValue);
+        auto ancestor = ancestorObject ? *ancestorObject : AvmObjectPtr{};
+        while (ancestor) {
+            const auto targetPath = placementOrderPathFrom(target, ancestor);
+            const auto actionFrame = uint64_t(std::max(
+                0., avmNumber(ancestor->get(QStringLiteral("currentFrame"))) - 1.));
+            bool hasSiblingBirth = false;
+            if (targetPath && !targetPath->first.empty()) {
+                for (const auto &entry : queueSession->avm1DeferredFrameScripts) {
+                    if (!entry.hasPlacementBirth || !entry.target ||
+                        entry.target == target ||
+                        entry.placementOwner != ancestor ||
+                        entry.placementBirth != actionFrame)
+                        continue;
+                    const auto entryPath =
+                        placementOrderPathFrom(entry.target, ancestor);
+                    if (!entryPath || entryPath->first.empty() ||
+                        entryPath->first.front() == targetPath->first.front())
+                        continue;
+                    hasSiblingBirth = true;
+                    break;
+                }
+            }
+            if (hasSiblingBirth) {
+                deferred.navigationActionTarget = ancestor;
+                deferred.navigationActionFrame = actionFrame;
+                break;
+            }
+            if (ancestor == actionBase)
+                break;
+            const auto parentValue = ancestor->get(QStringLiteral("parent"));
+            const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+            ancestor = parent ? *parent : AvmObjectPtr{};
+        }
+    }
+    // Ordinary Goto destinations join the active player pass at their existing
+    // clip-list sequence. Nested bind cohorts remain FIFO with their authored
+    // destination and placement entries.
+    const bool sharedPlayerPassEntry =
+        avm1ExecutingPlayerPassEntry &&
+        queueSession->avm1DrainingDeferredFrameScripts &&
+        !queueSession->avm1DeferFrameScriptDrain;
+    deferred.playerExecutionPass = sharedPlayerPassEntry;
+    if (sharedPlayerPassEntry) {
+        deferred.playerPassDestinationEntry = true;
+        deferred.executionSequence = uint64_t(std::max(
+            0., avmNumber(target->get(QStringLiteral("__avm1ClipExecutionSequence")))));
+        deferred.navigationActionSource = actionBase;
+    }
+    deferred.afterPlayerPass =
+        (!hostActionQueueActive &&
+         (avm1DeferLoadedLevelFrameScriptsToHostPass || avm1ParentSession != nullptr));
     if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(deferred.order) +
@@ -429,7 +640,28 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
             " frame=" + std::to_string(destination + 1) +
             " afterPlayer=" + std::to_string(deferred.afterPlayerPass ? 1 : 0) +
             " afterChild=" + std::to_string(deferred.afterChildPass ? 1 : 0) +
+            " sourceTimeline=" + std::to_string(fromChildTimelineAction ? 1 : 0) +
+            " execSequence=" + std::to_string(deferred.executionSequence) +
+            " sim=" + std::to_string(simulationFrameSequence) +
+            " actionSeq=" + std::to_string(avm1ActionSequenceId) +
+            " sourceAction=" +
+                (actionBase
+                     ? avmString(actionBase->get(
+                           QStringLiteral("__timelineInstanceKey"))).toStdString()
+                     : std::string("<none>")) +
+            " sourceSequence=" +
+                std::to_string(uint64_t(std::max(
+                    0., actionBase
+                            ? avmNumber(actionBase->get(
+                                  QStringLiteral("__avm1ClipExecutionSequence")))
+                            : 0.))) +
             " execPass=" + std::to_string(deferred.playerExecutionPass ? 1 : 0) +
+            " selfTarget=" + std::to_string(target == baseExecutionTarget ? 1 : 0) +
+            " navCohort=" + std::to_string(bool(deferred.navigationActionTarget) ? 1 : 0) +
+            " gotoBind=" + std::to_string(avm1GotoBindEntryQueue ? 1 : 0) +
+            " navDepth=" + std::to_string(avm1NavigationDepth) +
+            " sharedPassEntry=" + std::to_string(sharedPlayerPassEntry ? 1 : 0) +
+            " deferDrain=" + std::to_string(queueSession->avm1DeferFrameScriptDrain ? 1 : 0) +
             " queue=" + std::to_string(reinterpret_cast<uintptr_t>(queueSession)));
     queueSession->avm1DeferredFrameScripts.push_back(deferred);
     return deferred.order;

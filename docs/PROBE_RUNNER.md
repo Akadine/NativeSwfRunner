@@ -271,8 +271,8 @@ The headless Ruffle worker uses `NullAudioBackend`; its unavailable audio positi
 ## Imported Ruffle AVM1 fixtures
 
 `tests/make_fixtures.py` imports the trace fixtures supported by the local `../RuffleTrace`
-adapter into the ignored `tests/fixtures/ruffle-import/` tree. Then run
-`python3 tests/emit_assertions.py`; it emits each fixture's original Flash expected trace and
+adapter into the ignored `tests/fixtures/ruffle-import/` tree and runs the assertion emitter. It
+emits each fixture's original Flash expected trace and
 source SWF, `test.toml`, and expected-trace hashes as `trace.assertions.json`. The adapter refuses
 to run a fixture when that emitted baseline is missing or its source inputs have changed.
 

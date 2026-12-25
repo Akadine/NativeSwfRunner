@@ -1,7 +1,7 @@
 # Runtime demo SWFs
 
-Run `python3 tests/make_fixtures.py` and then `python3 tests/emit_assertions.py`
-from the repository root. Keep new movie definitions and expectations in
+Run `python3 tests/make_fixtures.py` from the repository root. It runs
+`tests/emit_assertions.py` after writing the SWFs. Keep new movie definitions and expectations in
 those tracked generators. The SWFs and assertion JSON files are local outputs.
 Each generator moves superseded root outputs into a new recovery directory
 under `debug-tmp/retired-fixtures/`. The movie generator validates a fresh

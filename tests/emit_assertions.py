@@ -400,6 +400,13 @@ EXPECT = {
         (2, [('=', 'avm1.clip._root.k.c.currentFrame', 2),
              ('bool', 'avm1.clip._root.k.c.playing', False)]),
     ],
+    # A root GotoFrame skips the intermediate RemoveObject2 and reaches a
+    # same-depth placement with a new birth; that replacement's frame-1 entry
+    # must run exactly once.
+    'avm1-root-goto-skips-remove-replacement-entry-demo.swf': [
+        (2, [('=', 'avm1.clip._root.currentFrame', 4),
+             ('=', 'avm1.clip._root.instance2.currentFrame', 1)]),
+    ],
     # A child placed on the clip's second frame runs its frame-1 Stop there;
     # the next frame's GotoFrame2-style action seeks it to frame 3 and plays it.
     # When the containing timeline loops, the removed child is instantiated again
@@ -581,6 +588,19 @@ EXPECT = {
     ],
     'avm1-root-fresh-nested-entry-order-demo.swf': [
         (2, [('=', 'avm1.root.order', 12.0)]),
+    ],
+    'avm1-first-div-entry-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 412356.0)]),
+    ],
+    'avm1-clip-goto-player-pass-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 21.0)]),
+        (1, [('=', 'avm1.root.order', 1.0)]),
+    ],
+    'avm1-goto-destination-stop-player-pass-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 23.0)]),
+    ],
+    'avm1-goto-bound-child-player-pass-order-demo.swf': [
+        (2, [('=', 'avm1.root.order', 243.0)]),
     ],
     'avm1-startup-mixed-tag-order-demo.swf': [
         (0, [('=', 'avm1.clip._root.after.currentFrame', 2.0)]),
@@ -1496,6 +1516,8 @@ EXPECT = {
 }
 
 AVM1_TRACE_EXPECT = {
+    'avm1-root-goto-skips-remove-replacement-entry-demo.swf':
+        'child frame 1\nchild frame 1',
     'avm1-loadmovie-target-clip-swf5-demo.swf': 'target clip loaded',
     'avm1-loadmovienum-xml-callback-swf5-demo.swf':
         'xmlDoc.onLoad(success: true)\ncallback called from child',

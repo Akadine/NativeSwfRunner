@@ -1405,7 +1405,28 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (placement.id != id ||
                         (!wantedName.isEmpty() && placement.instanceName != wantedName))
                         return false;
-                    const bool wasPlaced = avmTruthy(child->get("__timelinePlaced"));
+                    const bool wasBoundPreviously =
+                        avmTruthy(child->get("__timelinePlaced"));
+                    const bool removedByTag =
+                        avmTruthy(child->get("__timelineRemovedByTag"));
+                    const bool removedBeforePlacement = parentTimeline &&
+                        timelineDepthRemovedBeforePlacement(
+                            parentTimeline, uint16_t(placementDepth), placement.birth);
+                    const auto previousBirthValue =
+                        child->get("__timelinePlacementBirth");
+                    const auto previousBirth =
+                        std::get_if<double>(&previousBirthValue);
+                    // A seek can jump over RemoveObject2 and land on a new
+                    // placement at the same depth. The reused AvmObject still
+                    // says "placed", but the changed authored birth marks a
+                    // distinct display-object lifetime. Do this only once per
+                    // birth transition; later refreshes of the same placement
+                    // must not restart its playhead.
+                    const bool replacedAtDepth = wasBoundPreviously &&
+                        removedBeforePlacement && previousBirth &&
+                        uint64_t(std::max(0., *previousBirth)) != placement.birth;
+                    const bool wasPlaced = wasBoundPreviously && !removedByTag &&
+                        !replacedAtDepth;
                     const auto instanceKey = timelineInstanceKey(parentPath, placementDepth,
                                                                  placement);
                     if (!wantedKey.isEmpty() && instanceKey != wantedKey)
@@ -1415,6 +1436,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // AvmObject, so discard the prior lifetime's script overrides
                     // before binding the new authored matrix. An already-placed
                     // rebind keeps its one authoritative script-mutated matrix.
+                    if (replacedAtDepth) {
+                        unplaceTimelineSubtree(child);
+                        resetRemovedTimelineInstanceNames(child);
+                    }
                     if (!wasPlaced)
                         resetFreshTimelineScriptOverrides(child);
                     child->set("__timelineInstanceKey", instanceKey);
@@ -1536,11 +1561,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // re-placed `c` at frame 1 on every loop). An ALREADY-PLACED re-bind
                     // runs no entry: leo56's container re-bound `a` at frame 50 and the
                     // frame-51 seek left `a` sitting at frame 1 with no Stop.
-                    const bool removedByTag =
-                        avmTruthy(child->get("__timelineRemovedByTag"));
-                    const bool removedBeforePlacement = parentTimeline &&
-                        timelineDepthRemovedBeforePlacement(
-                            parentTimeline, uint16_t(placementDepth), placement.birth);
                     const auto freshSprite = movie->sprites.constFind(id);
                     const bool freshHasFrame1Script = freshSprite != movie->sprites.cend() &&
                         !freshSprite->frameScripts.value(0).isEmpty();
@@ -1570,6 +1590,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             "bind key=" + instanceKey.toStdString() +
                             " id=" + std::to_string(id) +
                             " wasPlaced=" + std::to_string(wasPlaced) +
+                            " boundPreviously=" + std::to_string(wasBoundPreviously) +
+                            " replacedAtDepth=" + std::to_string(replacedAtDepth) +
                             " startNow=" + std::to_string(playheadStartsNow) +
                             " localTick=" + std::to_string(localTick) +
                             " birth=" + std::to_string(placement.birth) +
@@ -2813,6 +2835,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 deferred.order = ++avm1DeferredFrameScriptOrder;
                 deferred.targetSession = this;
                 deferred.target = entry.clip;
+                if (entry.childEntry) {
+                    const auto parentValue = entry.clip->get(QStringLiteral("parent"));
+                    const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+                    if (parent)
+                        deferred.navigationActionSource = *parent;
+                }
                 deferred.frameIndex = entry.frameIndex;
                 deferred.executionSequence = entry.sequence;
                 const auto entryOwnerValue = entry.clip->get("parent");
@@ -2865,7 +2893,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         " frame=" + std::to_string(entry.frameIndex + 1) +
                         " birth=" + std::to_string(uint64_t(std::max(
                             0., avmNumber(entry.clip->get("__timelinePlacementBirth"))))) +
-                                " execSequence=" + std::to_string(entry.sequence) +
+                        " execSequence=" + std::to_string(entry.sequence) +
                         " tagOrder=" + std::to_string(deferred.frameTagOrder) +
                         " afterChild=" + std::to_string(deferred.afterChildPass) +
                         " afterPlayer=" + std::to_string(deferred.afterPlayerPass) +

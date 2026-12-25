@@ -154,6 +154,14 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         const auto precedesPlayerEntry = [this](
             const DeferredFrameScript &entry,
             const DeferredFrameScript &current) {
+            if (entry.playerPassDestinationEntry !=
+                current.playerPassDestinationEntry)
+                return !entry.playerPassDestinationEntry;
+            if (entry.playerPassDestinationEntry)
+                return entry.order < current.order;
+            if (entry.navigationActionSource &&
+                entry.navigationActionSource == current.navigationActionSource)
+                return entry.order < current.order;
             if (entry.executionSequence != current.executionSequence)
                 return entry.executionSequence > current.executionSequence;
             const DeferredFrameScript *levelEntry = nullptr;
@@ -238,8 +246,21 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 " afterChild=" + std::to_string(entry.afterChildPass) +
                 " afterPlayer=" + std::to_string(entry.afterPlayerPass) +
                 " execSequence=" + std::to_string(entry.executionSequence) +
+                " sourceAction=" +
+                    (entry.navigationActionSource
+                         ? avmString(entry.navigationActionSource->get(
+                               QStringLiteral("__timelineInstanceKey"))).toStdString()
+                         : std::string("<none>")) +
+                " sourceSequence=" +
+                    std::to_string(uint64_t(std::max(
+                        0., entry.navigationActionSource
+                                ? avmNumber(entry.navigationActionSource->get(
+                                      QStringLiteral("__avm1ClipExecutionSequence")))
+                                : 0.))) +
                 " clipSequence=" + std::to_string(uint64_t(std::max(
                     0., avmNumber(entry.target->get("__avm1ClipExecutionSequence"))))) +
+                " playerPassDestination=" +
+                    std::to_string(entry.playerPassDestinationEntry ? 1 : 0) +
                 " execPass=" + std::to_string(entry.playerExecutionPass ? 1 : 0) +
                 " drainMode=" + std::to_string(playerExecutionPass ? 1 : 0) +
                 " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)) +
@@ -258,6 +279,10 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                     " drainMode=" + std::to_string(playerExecutionPass ? 1 : 0) +
                     " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)));
             auto &loadedSession = *loaded->session;
+            const auto previousPlayerPassEntry =
+                loadedSession.avm1ExecutingPlayerPassEntry;
+            loadedSession.avm1ExecutingPlayerPassEntry =
+                entry.playerExecutionPass;
             const auto previousDeferLoadedEntries =
                 loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass;
             const auto previousDeferredRootFrame =
@@ -270,6 +295,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 previousDeferredRootFrame;
             loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass =
                 previousDeferLoadedEntries;
+            loadedSession.avm1ExecutingPlayerPassEntry = previousPlayerPassEntry;
             collectLoadedSessionEntries(loadedSession, true);
             continue;
         }
@@ -307,6 +333,10 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         entry.target->set(QStringLiteral("__timelineEntryMarkerSequence"),
                           QString::number(entry.targetSession->avm1ActionSequenceId));
         const auto previousDrainSource = avm1TimelineScriptSource;
+        const auto previousPlayerPassEntry =
+            entry.targetSession->avm1ExecutingPlayerPassEntry;
+        entry.targetSession->avm1ExecutingPlayerPassEntry =
+            entry.playerExecutionPass;
         avm1TimelineScriptSource = true;
         const auto scripts = sprite->frameScripts.value(entry.frameIndex);
         for (const auto &bytes : scripts) {
@@ -329,6 +359,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 break;
             }
         }
+        entry.targetSession->avm1ExecutingPlayerPassEntry = previousPlayerPassEntry;
         avm1TimelineScriptSource = previousDrainSource;
         if (entry.targetSession != this)
             collectLoadedSessionEntries(*entry.targetSession,

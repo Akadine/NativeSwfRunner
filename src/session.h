@@ -417,7 +417,9 @@ class Session {
     uint64_t queueAvm1SpriteDestinationScripts(
         const AvmObjectPtr &target, uint64_t destination,
         bool destinationClamped, bool selfNavigationInline,
-        const QVector<QByteArray> &destinationScripts);
+        const QVector<QByteArray> &destinationScripts,
+        const AvmObjectPtr &baseExecutionTarget,
+        bool fromChildTimelineAction);
     void bindAvm1SpriteDestinationFrame(
         const AvmObjectPtr &target, uint16_t characterId,
         uint64_t destination, bool reuseBoundFrames, uint64_t foldFromFrame,
@@ -831,6 +833,10 @@ class Session {
         uint64_t executionSequence = 0;
         /** Entry emitted by an ordinary AVM1 player-frame pass. */
         bool playerExecutionPass = false;
+        /** Action target that queued this Goto, for FIFO ordering within one action. */
+        AvmObjectPtr navigationActionSource;
+        /** Goto destination belongs to the player-pass tail, after regular entries. */
+        bool playerPassDestinationEntry = false;
         uint64_t rootFrame = 0;
         int levelId = 0;
         Session *targetSession = nullptr;
@@ -843,6 +849,9 @@ class Session {
         /// its own parent sprite and must not be compared with a seek on an ancestor.
         AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
+        /// Action clip and frame responsible for this nested navigation.
+        AvmObjectPtr navigationActionTarget;
+        uint64_t navigationActionFrame = 0;
         /// Root-frame tag order for an entry nested under a top-level placement.
         /// The root destination DoAction can precede or follow that placement.
         uint64_t rootPlacementBirth = 0;
@@ -868,6 +877,8 @@ class Session {
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
         uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
+    /** True while the active action records belong to a clip selected in the player pass. */
+    bool avm1ExecutingPlayerPassEntry = false;
     /** Keeps player-pass entries queued until loaded levels and host clips are collected. */
     bool avm1CollectingPlayerPassEntries = false;
     bool avm1ExecutingDeferredLoadedLevelRootFrame = false;

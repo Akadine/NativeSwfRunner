@@ -506,7 +506,7 @@ def main() -> int:
         assertions_path = fixture["emitted_assertions"]
         if not assertions_path.is_file():
             print(f"Missing emitted Ruffle assertions: {assertions_path}", file=sys.stderr)
-            print("Run python3 tests/make_fixtures.py && python3 tests/emit_assertions.py first",
+            print("Run python3 tests/make_fixtures.py first",
                   file=sys.stderr)
             return 2
         emitted = json.loads(assertions_path.read_text())
