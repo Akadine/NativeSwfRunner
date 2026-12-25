@@ -2,6 +2,13 @@
 
 `debug-tmp/PythonTools/probe_runner.py` drives the same route against NativeSwfRunner (NSR) and the local headless Ruffle worker. Keep route files and captures in `debug-tmp/`; the game corpus is user-owned.
 
+## Native SWF Runner command-line help
+
+Run `build/native-swf-runner --help` (or `-h`) to print the supported desktop and
+diagnostic command forms. Help exits before constructing the Qt GUI or audio mixer,
+so it is safe to use from a terminal or headless test. The CLI-help CTest gate checks
+both aliases and the documented benchmark/debug-frame forms.
+
 ## Running the probe from the host shell
 
 When the agent session's shell is the Fedora/Bazzite host rather than the `strata-box` Ubuntu container, every NSR build, test and probe command must run inside the container, because `build-container/` pins `CMAKE_COMMAND = /usr/bin/cmake` (host cmake is `/home/linuxbrew/.linuxbrew/bin/cmake`) and the runner binary links Ubuntu's glibc and Qt6. The repo is the same directory from both sides (`/var/home/Spidey1980/GithubProjects/NativeSwfRunner` and `/run/media/system/Extra/GithubProjects/NativeSwfRunner` share one inode), so wrap the commands:

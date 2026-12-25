@@ -1212,13 +1212,36 @@ class Window : public QMainWindow {
             load(e->mimeData()->urls()[0].toLocalFile());
     }
 };
+static void printCommandLineHelp() {
+    std::cout
+        << "Native SWF Runner\n"
+        << "Usage:\n"
+        << "  native-swf-runner [movie.swf]\n"
+        << "  native-swf-runner --worker movie.swf\n"
+        << "  native-swf-runner --inspect movie.swf [render.png [asset|root [tick]]]\n"
+        << "  native-swf-runner --benchmark movie.swf [frames]\n"
+        << "  native-swf-runner --debug-frames frames movie.swf [render.png]\n"
+        << "  native-swf-runner --make-runnable movie.swf output.nsr-run\n"
+        << "  native-swf-runner --help | -h\n\n"
+        << "Options:\n"
+        << "  -nocompile  Disable native compilation for this run.\n"
+        << "  -h, --help  Show this help and exit without opening the GUI.\n"
+        << "\nWith no movie path, open the SWF library window. The default benchmark\n"
+        << "frame count is 120; debug-frames accepts 0 through 1000000 frames.\n";
+}
+
 int main(int argc, char **argv) {
     bool compileNative = true;
     QVector<char *> filteredArguments;
     filteredArguments.reserve(argc);
     filteredArguments.push_back(argv[0]);
     for (int i = 1; i < argc; ++i) {
-        if (QString::fromLocal8Bit(argv[i]) == "-nocompile")
+        const auto argument = QString::fromLocal8Bit(argv[i]);
+        if (argument == "--help" || argument == "-h") {
+            printCommandLineHelp();
+            return 0;
+        }
+        if (argument == "-nocompile")
             compileNative = false;
         else
             filteredArguments.push_back(argv[i]);

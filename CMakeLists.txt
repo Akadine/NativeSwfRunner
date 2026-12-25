@@ -44,6 +44,8 @@ if(NSR_BUILD_RUNNER)
     set_tests_properties(audio-backend PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME worker-protocol COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/worker_protocol.sh
              $<TARGET_FILE:native-swf-runner> ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/square-C.swf)
+    add_test(NAME cli-help COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_help.sh
+             $<TARGET_FILE:native-swf-runner>)
   endif()
 endif()
 if(BUILD_TESTING)
