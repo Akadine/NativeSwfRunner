@@ -20,6 +20,7 @@
 #include <mutex>
 #include "movie_decode.h"
 namespace nsr {
+
 /**
  * Consume one SWF SOUNDINFO record and validate every conditional field
  * against the enclosing tag's already bounded payload.

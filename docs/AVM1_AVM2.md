@@ -1427,6 +1427,10 @@ Button2 target changes, so a clip entered with no button under it gets no ClipEv
   (17.27→12.30 ms per requested frame; median render time 899.6→601.6 ms). The no-SPACE frame still has no
   projectile; the Ruffle frame difference rises from 0.2% to 0.9% from edge
   coverage. Evidence is recorded under `debug-tmp/alphabase56/perf/`.
+  SWF text glyphs keep Qt text antialiasing disabled even on this direct-AA
+  path, matching the renderer's binary pixel-center glyph coverage while
+  retaining antialiasing for vector edges. The GUI's display-scaling
+  antialiasing option is a separate post-render setting.
 
 ## Loaded-level navigation: goto flags, pool continuation and fixture well-formedness
 
