@@ -5148,6 +5148,73 @@ goto_stop_player_pass_root = (
     tag(1) + tag(1))
 (out/'avm1-goto-destination-stop-player-pass-order-demo.swf').write_bytes(
     swf(movie(goto_stop_player_pass_root, frames=2), version=3))
+# A keyPress Goto queues a stopped destination action before the next regular
+# clip pass. This control distinguishes input-time navigation from a Goto
+# destination queued while the global clip list is already being traversed.
+keypress_goto_regular = swf_builder.addDefineSprite(
+    901, 2,
+    tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+keypress_goto_destination = swf_builder.addDefineSprite(
+    902, 2,
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+keypress_goto_actions = (
+    avm1_long_action(0x8b, b'/destination\0') +
+    avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+    avm1_long_action(0x8b, b'/\0'))
+keypress_goto_button = button2_tag(903, b'', [(32 << 9, keypress_goto_actions)])
+keypress_goto_regular_player_pass_root = (
+    keypress_goto_regular + keypress_goto_destination + keypress_goto_button +
+    doAction(goto_queue_set_root('order', 0)) +
+    swf_builder.addPlaceObject2(1, 901, name='regular') +
+    swf_builder.addPlaceObject2(2, 902, name='destination') +
+    swf_builder.addPlaceObject2(3, 903, name='space') + tag(1) + tag(1))
+(out/'avm1-keypress-goto-regular-player-pass-demo.swf').write_bytes(
+    swf(movie(keypress_goto_regular_player_pass_root, frames=2), version=3))
+# The child Gotos its parent to a frame that removes it, then seeks its own
+# queued destination Stop. Ruffle drops frame actions from the removed clip;
+# keep a regular sibling action to expose any stale destination entry.
+removed_goto_source = swf_builder.addDefineSprite(
+    911, 5,
+    doAction(avm1_long_action(0x8b, b'..\0') +
+             avm1_long_action(0x8c, b'go\0') + bytes([0x06]) +
+             avm1_long_action(0x8b, b'\0') +
+             avm1_long_action(0x81, u16(4)) + bytes([0x06])) +
+    tag(1) + tag(1) + tag(1) + tag(1) +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+removed_goto_parent = swf_builder.addDefineSprite(
+    912, 5,
+    swf_builder.addPlaceObject2(1, 911, name='source') + tag(1) +
+    tag(1) + tag(1) + tag(1) +
+    tag(43, b'go\0') + tag(28, u16(1)) + tag(1) + tag(0))
+removed_goto_regular = swf_builder.addDefineSprite(
+    913, 1, doAction(append_root_order_digit(2)) + tag(1) + tag(0))
+removed_goto_order_root = (
+    removed_goto_source + removed_goto_parent + removed_goto_regular +
+    doAction(goto_queue_set_root('order', 0)) +
+    swf_builder.addPlaceObject2(1, 912, name='parent') +
+    swf_builder.addPlaceObject2(2, 913, name='regular') + tag(1) + tag(1))
+(out/'avm1-removed-clip-goto-stop-order-demo.swf').write_bytes(
+    swf(movie(removed_goto_order_root, frames=2), version=3))
+# The child is already in the global clip list when its frame-2 action and its
+# parent's frame-2 Goto run together. Its existing sequence should keep the
+# child entry before the parent's Goto destination Stop.
+existing_pass_child = swf_builder.addDefineSprite(
+    924, 2,
+    tag(1) + doAction(append_root_order_digit(2) + bytes([0x07, 0])) +
+    tag(1) + tag(0))
+existing_pass_parent = swf_builder.addDefineSprite(
+    925, 3,
+    swf_builder.addPlaceObject2(1, 924, name='child') + tag(1) +
+    doAction(avm1_long_action(0x81, u16(2)) + bytes([0x06])) + tag(1) +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+existing_pass_order_root = (
+    existing_pass_child + existing_pass_parent +
+    doAction(goto_queue_set_root('order', 0)) +
+    swf_builder.addPlaceObject2(1, 925, name='parent') + tag(1) + tag(1))
+(out/'avm1-goto-existing-child-player-pass-order-demo.swf').write_bytes(
+    swf(movie(existing_pass_order_root, frames=2), version=3))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets

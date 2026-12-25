@@ -311,6 +311,13 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         }
         if (!entry.targetSession || !entry.target)
             continue;
+        // Ruffle discards frame actions when their clip was removed after the
+        // action was queued. A timeline placement can queue a self-Goto entry,
+        // then a sibling Goto can remove that clip before this FIFO reaches it.
+        // Do not let the detached placement lifetime run its stale destination.
+        if (entry.target->contains(QStringLiteral("__timelineOwner")) &&
+            !avmTruthy(entry.target->get(QStringLiteral("__timelinePlaced"))))
+            continue;
         const auto owner = uint16_t(std::clamp(
             avmNumber(entry.target->get("characterId")), 0., 65535.));
         const auto sprite = entry.targetSession->movie->sprites.constFind(owner);

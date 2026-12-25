@@ -52,6 +52,16 @@ artifacts remain under `debug-tmp/`.
   (baseline 243 on both engines) and
   `duel-goto-bound-child-player-pass-candidate.probe.txt` (NSR 234 / Ruffle
   243).
+- **Regressive — promote only children with a preassigned global clip sequence
+  into the current player pass.** This moved alphabase56's no-SPACE
+  `first_div` from 34,910 to 32,928, but the first mismatch became the child
+  `rotat.move` Stop running before the sibling `x4y2` Goto. The exploratory
+  existing-child control also stayed red (NSR `order=32`, Ruffle `order=23`).
+  The candidate was reverted; do not treat an existing sequence alone as proof
+  that a destination entry belongs in the current regular pass. Evidence:
+  `debug-tmp/alphabase56/duel-post-preassigned-sequence-merge.probe.txt`,
+  `duel-post-clip-sequence-merge.probe.txt`, and
+  `nsr-existing-child-post-candidate.worker.log`.
 
 ## `destdeux` playback and timeline work
 

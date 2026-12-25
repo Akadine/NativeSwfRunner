@@ -156,6 +156,26 @@ generation reported zero validation failures; runtime-tests passed 2,764
 assertions; CTest passed 4/4 in the container and `audio-backend` passed 1/1 on
 the host.
 
+A separate detached-entry defect is fixed: when a child frame-1 entry queues a
+self-Goto and a sibling Goto removes that child before the queue drains, NSR
+previously ran the stale destination Stop. The generated
+`avm1-removed-clip-goto-stop-order-demo.swf` was Ruffle `order=2` / NSR
+`order=3` before the liveness check; both now return `order=2`, and the
+runtime pin confirms the removed child no longer has a placed currentFrame.
+On alphabase56's no-SPACE route, this moves the first divergence from 18,897
+to 34,910 normalized actions. The remaining difference is the
+`x0y1` destination Stop versus its `rotat/move` child entries; that global
+pass-order issue remains open. A measured preassigned-sequence promotion moved
+the divergence earlier to 32,928 and left its control red, so it was reverted;
+see `docs/RULED_OUT.md`. At sim 52, the NSR bind trace gives the newly bound
+`rotat` and `rotat.move` entries preassigned clip sequences 2964/2965 but
+leaves their deferred `executionSequence` at 0. Ruffle's filtered execution
+list has the matching `move/rotat` entries before `x4y2`; the unresolved
+question is how those entries join the current action pass without also
+promoting a nested Goto cohort. Evidence:
+`debug-tmp/alphabase56/nsr-detached-liveness-final.worker.log`,
+`ruffle-exec-list-order.worker.log`, and `duel-exec-list-order.probe.txt`.
+
 ## 2026-12-25: root Goto over a removed depth and sibling Goto Stop ordering
 
 The imported Ruffle order fixtures `execution_order1-4`, `goto_execution_order`,

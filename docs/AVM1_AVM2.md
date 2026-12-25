@@ -731,6 +731,12 @@ is pinned as MATCH with no engine change: `avm1-seek-back-reentry-demo.swf` (SWF
 `unplaceRemovedTimelineSubtree` stamps `__timelineRemovedByTag` at each tag-driven unplace and the placement visit clears it, so the seeked-placement descendant-entry gate admits a re-instantiated child's frame-1 entry even when `avm1TimelineScriptSource` is false (an event, not a timeline DoAction). A child that merely appears in the seeked frame still runs no entry — the room-manager Button2 fixture's `rope` stays unset — while `avm1-button-seek-removed-child-entry-demo.swf` (SWFv3, verified on the reference first) answers with the re-placed `box.t` stopped by its frame-1 `Stop` at the end of the button action sequence; leo56's hub-exit button seek of `bl` then re-runs the removed `t`'s `Stop` (d143 false/0.0, d142/d145 no `t.playing` split). |
 | 0x3D `callFunction` with unsupported `eval` expressions | Function name, count, and arguments | A non-simple `eval` expression logs a diagnostic, pushes `undefined`, and continues. Other unresolved function names stop the action block. |
 
+Queued AVM1 frame entries are checked against their timeline placement again
+when drained. If a sibling Goto removes a clip after its self-Goto destination
+was queued, the detached clip's stale frame action is skipped, matching
+Ruffle's action queue. `avm1-removed-clip-goto-stop-order-demo.swf` pins the
+regular sibling result at `order=2` on both engines.
+
 Landed with the loaded-level frame-1 action rule (`Session::loadAvm1Level` queues the level's own frame-1 block as a
 `DeferredFrameScript::Kind::Level` entry drained in the host's action-record sequence rather than running it while
 loading, the level `Session` inherits the host's opcode trace so its records appear in the shared stream, and

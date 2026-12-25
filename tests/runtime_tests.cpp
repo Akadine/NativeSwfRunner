@@ -8263,6 +8263,20 @@ int main(int argc, char **argv) {
         check(s.playable &&
                   nestedFreshEntryState.value(QStringLiteral("avm1.root.mark")).toDouble() == 1.,
               "A nested child placed under a fresh parent did not run its frame-1 entry");
+        // A frame-1 action can queue a self-Goto, then seek its parent to a frame
+        // that removes it before the queued Stop drains. Ruffle skips actions for
+        // clips removed after queueing; the detached child must not append its 3.
+        s.open(dir + "/avm1-removed-clip-goto-stop-order-demo.swf");
+        s.resume();
+        s.advance(0.04167);
+        const auto removedGotoState = s.debugScalarState();
+        check(s.playable &&
+                  removedGotoState.value(QStringLiteral("avm1.root.order")).toDouble() == 2. &&
+                  removedGotoState.value(QStringLiteral("avm1.clip._root.parent.currentFrame"))
+                          .toDouble() == 5. &&
+                  !removedGotoState.contains(
+                      QStringLiteral("avm1.clip._root.parent.source.currentFrame")),
+              "A removed clip executed its queued self-Goto Stop action");
         s.open(dir + "/avm1-clone-nested-keypress-swf4-demo.swf");
         for (int cloneKeyTick = 0; cloneKeyTick < 2; ++cloneKeyTick)
             s.advance(0.04167);

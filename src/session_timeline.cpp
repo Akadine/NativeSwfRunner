@@ -1572,6 +1572,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool playheadStartsNow =
                         !avmTruthy(child->get("__timelinePlayheadStarted")) &&
                         localTick >= placement.birth;
+                    const bool hadPreassignedClipSequence = avmTruthy(
+                        child->get("__avm1ClipExecutionSequencePreassigned"));
                     freshPlayheadOnThisRefresh = !wasPlaced || playheadStartsNow;
                     // A timeline cache may create a future child before its PlaceObject
                     // is reached. It joins the AVM1 execution list only when its playhead
@@ -1626,7 +1628,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 Logger::global().scoped("avm1.queue").debug(
                                     "push order=" + std::to_string(deferred.order) +
                                     " source=placement key=" + instanceKey.toStdString() +
-                                    " frame=1 birth=" + std::to_string(placement.birth));
+                                    " frame=1 birth=" + std::to_string(placement.birth) +
+                                    " execSequence=" + std::to_string(deferred.executionSequence) +
+                                    " execPass=" +
+                                        std::to_string(deferred.playerExecutionPass ? 1 : 0) +
+                                    " clipSequence=" + std::to_string(uint64_t(std::max(
+                                        0., avmNumber(child->get(
+                                            QStringLiteral("__avm1ClipExecutionSequence")))))) +
+                                    " preassigned=" +
+                                        std::to_string(hadPreassignedClipSequence ? 1 : 0) +
+                                    " navDepth=" + std::to_string(avm1NavigationDepth));
                             avm1DeferredFrameScripts.push_back(deferred);
                         }
                         child->set("__timelinePlayheadStarted", false);

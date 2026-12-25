@@ -599,6 +599,13 @@ EXPECT = {
     'avm1-goto-destination-stop-player-pass-order-demo.swf': [
         (1, [('=', 'avm1.root.order', 23.0)]),
     ],
+    'avm1-keypress-goto-regular-player-pass-demo.swf': [
+        ([['key:SPACE', 0, 0, True]], 1,
+         [('=', 'avm1.root.order', 32.0)]),
+    ],
+    'avm1-removed-clip-goto-stop-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 2.0)]),
+    ],
     'avm1-goto-bound-child-player-pass-order-demo.swf': [
         (2, [('=', 'avm1.root.order', 243.0)]),
     ],
