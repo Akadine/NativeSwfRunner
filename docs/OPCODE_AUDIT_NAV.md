@@ -3,6 +3,8 @@
 Audited on the current tree (AVM1 action dispatch split across
 `src/session_avm1_actions*.cpp`) against Adobe canon (`docs/swf-spec-19.txt`,
 `docs/avm2overview.txt`) and the instrumented reference (`../RuffleTrace`). Every claim carries file:line.
+Measured experiments that were reverted are summarized in
+[`RULED_OUT.md`](RULED_OUT.md).
 
 ## Numbering corrections (Adobe canon)
 

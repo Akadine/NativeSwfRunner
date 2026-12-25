@@ -94,3 +94,7 @@ python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call --ac
 ```
 
 The imported-trace run report and worker logs are saved under ignored `debug-tmp/ruffle-import/`.
+
+## Place Holder and test strings
+
+Do not use and game tite or otherwise possible branded strign from the corpus for test of placeholder text. You may use /docs/the_erudites_lorem_ipsum.txt as placeholder text.

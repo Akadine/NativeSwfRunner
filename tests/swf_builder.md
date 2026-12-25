@@ -102,3 +102,12 @@ Both checks run only when the caller names the movie under validation via
 `setValidationTarget(name)`, so the deliberate branch negatives can be skipped by name through
 the module-level `VALIDATOR_EXCLUDE` set (`tests/make_fixtures.py` assigns the list, `tests/
 swf_builder.py` declares the empty default); every other payload check still runs on those files.
+
+## Planned follow-up: readable authoring mode
+
+Keep the existing raw-payload mode with explicit `u16(n)` fields and add a
+separate human-readable authoring mode so both styles remain available. For
+constructions such as `u16(x) + addSomething(args, type) + u16(y)`, provide
+`addPrefix()` and `addSuffix()` helpers that compute the required payload
+lengths and return the corresponding `u16(x)` / `u16(y)` bytes. Add examples
+for the readable mode here when that mode is implemented.
