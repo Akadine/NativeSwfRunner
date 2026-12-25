@@ -1299,7 +1299,17 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                      bool transparentBackground) const {
     if (size.width() < 1 || size.height() < 1)
         fail("Invalid render resolution");
-    const auto sampleGrid = stageSampleGrid(*stageQuality, forcePointSampling);
+    // At high physical pixel density, applying a High-or-better sample grid
+    // multiplies already-resolved display pixels again. Use QPainter's vector
+    // coverage instead; Low and Medium keep their authored sample paths.
+    const double physicalScale = swf.width > 0. && swf.height > 0.
+                                     ? std::min(size.width() / swf.width,
+                                                size.height() / swf.height)
+                                     : 0.;
+    const bool directAntialias = !forcePointSampling && stageQuality->samples() >= 4 &&
+                                 physicalScale >= 1.25;
+    const auto sampleGrid = directAntialias ? QSize(1, 1)
+                                            : stageSampleGrid(*stageQuality, forcePointSampling);
     const auto surfacePixels = int64_t(size.width()) * sampleGrid.width() *
                                size.height() * sampleGrid.height();
     if (surfacePixels > 16777216)
@@ -1333,8 +1343,8 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     // Stage quality selects coverage and bitmap filtering before presentation.
     const bool smooth = stageQuality->mode != StageQuality::Low;
     // Each supersample is a point; resolve the grid once after the full scene is drawn.
-    p.setRenderHint(QPainter::Antialiasing, false);
-    p.setRenderHint(QPainter::TextAntialiasing, false);
+    p.setRenderHint(QPainter::Antialiasing, directAntialias);
+    p.setRenderHint(QPainter::TextAntialiasing, directAntialias);
     p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {

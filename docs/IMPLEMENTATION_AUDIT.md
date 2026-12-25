@@ -1043,3 +1043,19 @@ playheads and game state after the font change.
 
 # 2026-12-24 (alphabase56 fresh nested AVM1 subtree): The menu → Play → demo-room → Up → Right route rendered a projectile on NSR before any SPACE input, while Ruffle did not. The startup subtree walk exceeded its depth budget before binding the new `perso/marche` descendants (`corps/tire` and `degrad`); the unparked tire animation produced a shot before SPACE. `refreshBoundTimeline` now restarts recursive subtree binding at each fresh clip before its frame entries and numbers descendants depth-first. `avm1-fresh-parent-rebinds-nested-subtree-demo.swf` re-places a parent over a nine-link chain: the negative control returned `mark=0` on pre-fix NSR while Ruffle returned `mark=1`; the fixed runner passes on both.
   `avm1-button2-nested-target-keypress-swf4-demo.swf` pins the nested target and absence of a shot before SPACE. Replaying the no-SPACE route after the change removes the projectile and matches Ruffle's rendering. The trace matches through 18,896 normalized actions; `first_div=18897` is the independent frame-entry order of `gentil.x0y0.rotat.move.perso.marche.degrad` versus `scene.objets.x0y1.instance9`'s Stop, not the missing tire subtree. Final validation: 2,757 runtime assertions, CTest 4/4, 152 fixtures × 2 engines with zero failures, and Release runner/runtime targets rebuilt in `build/` with diagnostics and timing off; Release fixture tests were not run because scalar support is compiled out.
+
+# 2026-12-24 (alphabase56 high-DPI renderer): `resolveStageSamples` was the largest render cost: at
+  650×550 with `samples=4`, Release profiling measured about 8 ms drawing and 5.8 ms resolving the
+  extra 2×2 sample grid. When output density is at least 1.25× the SWF stage in both dimensions,
+  `Movie::render` now uses output-resolution QPainter antialiasing instead of applying a sample grid
+  on top of already-dense physical pixels. This applies to High-or-better modes (`samples>=4`); Low,
+  Medium, explicit point sampling, and below-threshold output keep their existing path. The 60-frame
+  Release benchmark improved from 1036 ms (17.27 ms/requested frame, render 899.6 ms) to a five-run
+  median of 738 ms (12.30 ms/requested frame, render 601.6 ms), with advance time unchanged. The
+  900×898 no-SPACE duel frame still has no projectile; framecmp against Ruffle rises from 0.2% to
+  0.9% changed pixels due to edge-coverage differences. A 2×1 supersample plus vector-AA alternative
+  was ruled out: 34.23 ms/requested frame for only 0.1 percentage-point better framecmp. Evidence:
+  `debug-tmp/alphabase56/perf/`. Validation: 2,757 Debug runtime assertions, Debug and Release CTest
+  4/4 each, and the fixture suite 152 fixtures × 2 engines with zero failures. Release runner and
+  runtime targets were rebuilt in `build/` with diagnostics/timing off; Release fixture tests were
+  not run because scalar support is compiled out.

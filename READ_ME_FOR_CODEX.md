@@ -134,8 +134,10 @@ The native worker captures at physical-pixel scale by default. `NSR_SWBACKEND_SC
 overrides the default 2.25; a 500×350 stage therefore produces a 1125×788 frame. Probe pointer
 coordinates and `resize` dimensions remain logical and are scaled inside the worker. The GUI
 marks coordinates already mapped from a physical frame with `physicalPixels: true`, preventing a
-second scale. Low quality uses one sample per physical pixel; High adds its 2×2 quality grid at
-that physical resolution.
+second scale. Low quality uses one sample per physical pixel. High normally adds its 2×2 quality
+grid; when a High-or-better stage is already rendered at least 1.25× its SWF dimensions, NSR uses
+output-resolution vector antialiasing instead of compounding its sample grid on physical pixels.
+Low, Medium, explicit point sampling, and below-threshold output retain their sample paths.
 
 `debug-state` returns `tick`, a `digest`, and `scalars`: every runtime movie-clip property as a key
 such as `avm1.clip._root.a.seil.currentFrame` or `…visible`. Diffing those scalars between steps

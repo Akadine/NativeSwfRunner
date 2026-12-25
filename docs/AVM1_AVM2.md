@@ -1417,6 +1417,16 @@ Button2 target changes, so a clip entered with no button under it gets no ClipEv
   `avm1-define-text-glyph-ink-demo.swf`, an edge at 19.53125 px covers column
   19 and leaves column 20 black in this mode. Qt's antialiased path gives
   the edge fractional coverage during normal High-quality playback.
+- At High-or-better quality (`samples>=4`), a physical output already at least
+  1.25× the SWF stage dimensions uses QPainter vector antialiasing at output
+  resolution instead of multiplying the render by its additional sample grid.
+  This keeps Low, Medium, and point-sampled output unchanged while avoiding
+  redundant supersampling on high-DPI targets, including the High8x8/High16x16
+  modes. In the `alphabase56.swf` Release
+  benchmark, 60 requested frames fell from 1036 ms to a five-run median of 738 ms
+  (17.27→12.30 ms per requested frame; median render time 899.6→601.6 ms). The no-SPACE frame still has no
+  projectile; the Ruffle frame difference rises from 0.2% to 0.9% from edge
+  coverage. Evidence is recorded under `debug-tmp/alphabase56/perf/`.
 
 ## Loaded-level navigation: goto flags, pool continuation and fixture well-formedness
 
