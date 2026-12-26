@@ -604,7 +604,7 @@ EXPECT = {
         (1, [('=', 'avm1.root.order', 32.0)]),
     ],
     'avm1-goto-child-call-parent-gotolabel-order-demo.swf': [
-        (16, [('=', 'avm1.root.order', 32.0)]),
+        (17, [('=', 'avm1.root.order', 34.0)]),
     ],
     'avm1-keypress-goto-regular-player-pass-demo.swf': [
         ([['key:SPACE', 0, 0, True]], 1,

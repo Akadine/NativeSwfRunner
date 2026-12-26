@@ -1208,18 +1208,17 @@ playheads and game state after the font change.
   Release fixture tests were run.
   Follow-up on `first_div=76,313`: the split is NSR's nested `degrad` (sprite 12) frame-1 entry
   versus Ruffle's parent `gentil` (sprite 306) frame-21 script. `move` (sprite 221) frame 17 sets
-  target `/scrver/scrhor/scene/gentil` and executes `GotoLabel("go")` (0x8C); `go` labels frame 21.
-  This is distinct from `gentil` frame 6's later `GotoFrame(5)`. NSR's sim-61 queue pushes the
-  child destination at order 3445 and the parent destination at order 3446 (source sequence 2347,
-  `move`), then drains the child first. Ruffle's worker trace shows the frame-17 GotoLabel and the
-  parent frame-21 script before the queued child destination; later queue-pop order alone does not
-  explain the inline entry. The generated `avm1-goto-child-call-parent-gotolabel-order-demo.swf`
-  matches the high-level child `ActionCall(frame 1) + GotoFrame(1)` and parent GotoLabel shape but
-  returns 32 on both engines, so it is a control, not a reproducer. Next: isolate the reentrant
-  GotoLabel/frame-script boundary with the title's frame-21 behavior and a Ruffle-green/NSR-red
-  fixture before changing ordering. The current Debug runtime-tests pass 2,785 assertions; all
-  161 generated root fixtures pass on both engines. Keep the preassigned-child `order=32` control
-  green.
+  target `/scrver/scrhor/scene/gentil`, runs `GotoLabel("go")` (0x8C), then Gotos itself to frame 1;
+  `go` labels parent frame 21. The nested `perso` branch is placed after move frame 1, so the final
+  self-Goto rewinds it away. NSR's sim-61 queue pushes child destination order 3445 then parent
+  destination order 3446 (source sequence 2347, `move`) and drains the child first. The focused
+  `avm1-goto-child-call-parent-gotolabel-order-demo.swf` models the child `ActionCall(frame 1) +
+  GotoFrame(1)`, parent/sibling GotoLabels and move rewind. Ruffle expects `order=34`, skipping the
+  detached child's queued action; NSR currently returns 234. This is the first Ruffle-green/NSR-red
+  pin for the remaining split. Next: extend the detached-entry eligibility check through ancestors
+  so an ancestor rewind invalidates the queued child entry, preserving the preassigned-child
+  `order=32` control. Before promoting this pin, Debug runtime-tests passed 2,785 assertions and all
+  161 fixtures passed on both engines.
 
 # 2026-12-25 (alphabase56 SWF ADPCM amplitude): `decodeSwfAdpcm` now uses Ruffle's 3-bit step-index
   adjustment table (`[-1, -1, 2, 4]`) instead of the smaller `[-1, -1, 1, 2]`. The reported SWF has
