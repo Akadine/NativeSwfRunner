@@ -11399,6 +11399,51 @@ int main(int argc, char **argv) {
         check(std::get_if<double>(&transitionReleaseAgain) &&
                   std::get<double>(transitionReleaseAgain) == 1.,
               "A fresh mouse release did not activate the current frame's ClipAction");
+        s.open(dir + "/input-late-button-arrival-swf6-demo.swf");
+        const auto lateButtonInitialRollOver =
+            s.avm1GlobalProperty("lateButtonRollOverCount");
+        const auto lateButtonInitialMouseUp =
+            s.avm1GlobalProperty("lateButtonMouseUpCount");
+        check(s.movie->swf.version == 6 &&
+                  std::get_if<double>(&lateButtonInitialRollOver) &&
+                  std::get<double>(lateButtonInitialRollOver) == 0. &&
+                  std::get_if<double>(&lateButtonInitialMouseUp) &&
+                  std::get<double>(lateButtonInitialMouseUp) == 0.,
+              "Late Button2 fixture counters did not initialize to zero");
+        check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 0,
+              "Late Button2 fixture exposed its future pointer target too early");
+        s.resume();
+        s.enqueueInput({"mousemove", 10, 10, false});
+        s.advance(0.0);
+        s.advance(1.0 / s.movie->swf.fps);
+        const auto lateButtonRollOver = s.avm1GlobalProperty("lateButtonRollOverCount");
+        const auto lateButtonMouseUpBeforePress =
+            s.avm1GlobalProperty("lateButtonMouseUpCount");
+        check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 24 &&
+                  std::get_if<double>(&lateButtonRollOver) &&
+                  std::get<double>(lateButtonRollOver) == 1. &&
+                  std::get_if<double>(&lateButtonMouseUpBeforePress) &&
+                  std::get<double>(lateButtonMouseUpBeforePress) == 0.,
+              "A stationary pointer did not roll over a Button2 entering on the next frame");
+        s.open(dir + "/input-late-button-arrival-swf6-demo.swf");
+        const auto lateButtonInitial = s.avm1GlobalProperty("lateButtonMouseUpCount");
+        check(s.movie->swf.version == 6 &&
+                  s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 0 &&
+                  std::get_if<double>(&lateButtonInitial) &&
+                  std::get<double>(lateButtonInitial) == 0.,
+              "Late Button2 release fixture did not reset to its initial frame");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        s.advance(1.0 / s.movie->swf.fps);
+        check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 24,
+              "Button2 did not appear under the held pointer on the next frame");
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        const auto lateButtonMouseUp = s.avm1GlobalProperty("lateButtonMouseUpCount");
+        check(std::get_if<double>(&lateButtonMouseUp) &&
+                  std::get<double>(lateButtonMouseUp) == 1.,
+              "A Button2 appearing after mouse-down consumed the new clip's MouseUp event");
         s.open(dir + "/input-transition-clip-event-swf9-demo.swf");
         check(s.movie->swf.version == 9 &&
                   s.movie->buttonActionSets.value(24).size() == 1 &&

@@ -6092,6 +6092,41 @@ transition_release_demo = (
     swf(movie(transition_release_demo, 2)))
 (out/'input-transition-clip-event-swf9-demo.swf').write_bytes(
     swf(movie(transition_release_demo, 2), version=9))
+def late_button_counter_action(name, value):
+    path = b'\0_root.' + name.encode() + b'\0'
+    return (avm1_long_action(0x96, path) +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value)) +
+            bytes([0x1d]))
+
+def late_button_bump(name):
+    path = b'\0_root.' + name.encode() + b'\0'
+    return (avm1_long_action(0x96, path) + avm1_long_action(0x96, path) +
+            bytes([0x1c]) + avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+            bytes([0x47, 0x1d, 0]))
+
+# The pointer starts over empty space, then a Button2 and a MovieClip with
+# RollOver/MouseUp ClipActions arrive under the stationary pointer. RollOver
+# and a release from this not-previously-pressed Button2 must still propagate
+# to the MovieClip (the converse navigation case is pinned above).
+late_button_host = (
+    tag(26, bytes([6]) + u16(1) + u16(24) + matrix(0, 0)) + tag(1) + tag(0))
+late_button_host_records = (
+    u16(0) + u32(0x2020) +
+    clip_action_record(0x2000, late_button_bump('lateButtonRollOverCount')) +
+    clip_action_record(0x0020, late_button_bump('lateButtonMouseUpCount')) + u32(0))
+late_button_host_sprite = tag(39, u16(103) + u16(1) + late_button_host)
+late_button_release_init = (
+    late_button_counter_action('lateButtonRollOverCount', 0) +
+    late_button_counter_action('lateButtonMouseUpCount', 0) + bytes([0]))
+late_button_release_demo = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(shape_id=2)) +
+    button2_tag(24, button2_state_record[:-1], []) +
+    late_button_host_sprite + doAction(late_button_release_init) +
+    tag(26, bytes([6]) + u16(1) + u16(2) + matrix(4000, 4000)) + tag(1) +
+    tag(28, u16(1)) +
+    tag(26, bytes([0x82]) + u16(2) + u16(103) + late_button_host_records) + tag(1))
+(out/'input-late-button-arrival-swf6-demo.swf').write_bytes(
+    swf(movie(late_button_release_demo, 2), version=6))
 # One mouse edge answers a placement chain inside-out and keeps bubbling to the
 # ancestors: a MovieClip nested inside a MovieClip must feed the pointer-most
 # clip first and its ancestor on the same chain exactly once each, so no object
