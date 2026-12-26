@@ -756,27 +756,65 @@ bool Movie::characterContains(uint16_t id, uint64_t tick, QPointF point,
 }
 
 namespace {
-const std::array<QString, 6> qualityNames{
+const std::array<QString, 8> qualityNames{
     QStringLiteral("LOW"), QStringLiteral("MEDIUM"), QStringLiteral("HIGH"),
-    QStringLiteral("BEST"), QStringLiteral("8X8"), QStringLiteral("16X16")};
+    QStringLiteral("BEST"), QStringLiteral("8X8"), QStringLiteral("8X8"),
+    QStringLiteral("16X16"), QStringLiteral("16X16")};
 }
 
 std::optional<StageQuality::Mode> StageQuality::parse(const QString &value) {
     const auto upper = value.toUpper();
     if (upper == QStringLiteral("8X8LINEAR"))
-        return High8;
+        return High8x8Linear;
     if (upper == QStringLiteral("16X16LINEAR"))
-        return High16;
-    for (size_t i = 0; i < qualityNames.size(); ++i)
-        if (upper == qualityNames[i])
-            return Mode(i);
+        return High16x16Linear;
+    if (upper == QStringLiteral("LOW"))
+        return Low;
+    if (upper == QStringLiteral("MEDIUM"))
+        return Medium;
+    if (upper == QStringLiteral("HIGH"))
+        return High;
+    if (upper == QStringLiteral("BEST"))
+        return Best;
+    if (upper == QStringLiteral("8X8"))
+        return High8x8;
+    if (upper == QStringLiteral("16X16"))
+        return High16x16;
     return std::nullopt;
 }
 
 QString StageQuality::name() const { return qualityNames[mode]; }
 
+QString StageQuality::token() const {
+    switch (mode) {
+    case Low: return QStringLiteral("low");
+    case Medium: return QStringLiteral("medium");
+    case High: return QStringLiteral("high");
+    case Best: return QStringLiteral("best");
+    case High8x8: return QStringLiteral("8x8");
+    case High8x8Linear: return QStringLiteral("8x8linear");
+    case High16x16: return QStringLiteral("16x16");
+    case High16x16Linear: return QStringLiteral("16x16linear");
+    }
+    return QStringLiteral("high");
+}
+
+QString StageQuality::displayName() const {
+    switch (mode) {
+    case Low: return QStringLiteral("Low");
+    case Medium: return QStringLiteral("Medium");
+    case High: return QStringLiteral("High");
+    case Best: return QStringLiteral("Best");
+    case High8x8: return QStringLiteral("High (8x8)");
+    case High8x8Linear: return QStringLiteral("High (8x8) Linear");
+    case High16x16: return QStringLiteral("High (16x16)");
+    case High16x16Linear: return QStringLiteral("High (16x16) Linear");
+    }
+    return QStringLiteral("High");
+}
+
 int StageQuality::samples() const {
-    constexpr std::array<int, 6> counts{1, 2, 4, 4, 8, 16};
+    constexpr std::array<int, 8> counts{1, 2, 4, 4, 8, 8, 16, 16};
     return counts[mode];
 }
 

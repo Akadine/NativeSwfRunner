@@ -6,8 +6,28 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <cmath>
 
 namespace nsr {
+
+QRectF displayTargetRect(QSizeF stageSize, QSizeF viewportSize, DisplayScaleMode mode) {
+    if (stageSize.width() <= 0. || stageSize.height() <= 0. ||
+        viewportSize.width() <= 0. || viewportSize.height() <= 0.)
+        return {};
+    if (mode == DisplayScaleMode::StretchToFit)
+        return QRectF(QPointF(0, 0), viewportSize);
+    const auto scale = mode == DisplayScaleMode::Unscaled
+                           ? 1.
+                           : mode == DisplayScaleMode::CropToFit
+                                 ? std::max(viewportSize.width() / stageSize.width(),
+                                            viewportSize.height() / stageSize.height())
+                                 : std::min(viewportSize.width() / stageSize.width(),
+                                            viewportSize.height() / stageSize.height());
+    const QSizeF targetSize(stageSize.width() * scale, stageSize.height() * scale);
+    return QRectF(QPointF((viewportSize.width() - targetSize.width()) / 2.,
+                          (viewportSize.height() - targetSize.height()) / 2.),
+                  targetSize);
+}
 
 /**
  * Preserve the character a physical key event typed for Flash `keyPress`
@@ -78,14 +98,15 @@ void QtDisplaySurface::setFocusHandler(std::function<void(bool)> handler) {
 QPoint QtDisplaySurface::framePoint(const QPoint &widgetPoint) const {
     if (frame.isNull() || width() <= 0 || height() <= 0)
         return widgetPoint;
-    const auto targetSize = frame.size().scaled(size(), Qt::KeepAspectRatio);
-    const QRect target(
-        QPoint((width() - targetSize.width()) / 2, (height() - targetSize.height()) / 2),
-        targetSize);
-    return QPoint(std::clamp(widgetPoint.x() - target.left(), 0, target.width() - 1) *
-                      frame.width() / std::max(1, target.width()),
-                  std::clamp(widgetPoint.y() - target.top(), 0, target.height() - 1) *
-                      frame.height() / std::max(1, target.height()));
+    const auto target = displayTargetRect(frame.size(), size(), scaleMode);
+    if (target.isEmpty())
+        return widgetPoint;
+    const auto sourceX = std::floor((widgetPoint.x() - target.left()) * frame.width() /
+                                    target.width());
+    const auto sourceY = std::floor((widgetPoint.y() - target.top()) * frame.height() /
+                                    target.height());
+    return QPoint(std::clamp(int(sourceX), 0, frame.width() - 1),
+                  std::clamp(int(sourceY), 0, frame.height() - 1));
 }
 
 void QtDisplaySurface::present(const QImage &nextFrame) {
@@ -106,16 +127,30 @@ void QtDisplaySurface::setPausedOverlay(bool paused) {
     update();
 }
 
-void QtDisplaySurface::setDisplayAntiAliasing(bool enabled) {
-    if (displayAntiAliasing == enabled)
+void QtDisplaySurface::setScaleMode(DisplayScaleMode mode) {
+    if (scaleMode == mode)
         return;
-    displayAntiAliasing = enabled;
+    scaleMode = mode;
+    update();
+}
+
+void QtDisplaySurface::setLetterbox(bool enabled) {
+    if (letterbox == enabled)
+        return;
+    letterbox = enabled;
+    update();
+}
+
+void QtDisplaySurface::setStageBackgroundColor(const QColor &color) {
+    if (stageBackground == color)
+        return;
+    stageBackground = color;
     update();
 }
 
 void QtDisplaySurface::paintEvent(QPaintEvent *) {
     QPainter painter(this);
-    painter.fillRect(rect(), Qt::black);
+    painter.fillRect(rect(), letterbox ? Qt::black : stageBackground);
     if (frame.isNull()) {
         painter.setPen(QColor("#9facbf"));
         auto textFont = font();
@@ -125,15 +160,16 @@ void QtDisplaySurface::paintEvent(QPaintEvent *) {
                          message);
         return;
     }
-    auto targetSize = frame.size().scaled(this->size(), Qt::KeepAspectRatio);
-    QRect target(QPoint((width() - targetSize.width()) / 2, (height() - targetSize.height()) / 2),
-                 targetSize);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, displayAntiAliasing);
+    const auto target = displayTargetRect(frame.size(), size(), scaleMode);
+    // Scale the already-rendered stage with filtered sampling. Nearest-neighbor
+    // presentation made fractional window/HiDPI scaling visibly blocky; this is
+    // a display transform only and does not change SWF StageQuality rendering.
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter.drawImage(target, frame);
     if (pausedOverlay) {
         auto textFont = font();
         textFont.setBold(true);
-        textFont.setPixelSize(std::clamp(target.height() / 9, 28, 72));
+        textFont.setPixelSize(std::clamp(int(target.height() / 9.), 28, 72));
         const QString label = "NSR PAUSED";
         QFontMetrics metrics(textFont);
         const QRect textRect = metrics.boundingRect(label);

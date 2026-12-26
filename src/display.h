@@ -1,11 +1,25 @@
 #pragma once
 
 #include <QImage>
+#include <QColor>
+#include <QRectF>
+#include <QSizeF>
 #include <QTimer>
 #include <QWidget>
 #include <functional>
 
 namespace nsr {
+
+/** The four desktop display transforms for a native-size SWF stage image. */
+enum class DisplayScaleMode {
+    Unscaled,
+    ZoomToFit,
+    StretchToFit,
+    CropToFit,
+};
+
+/** Calculate the centered image rectangle used by both painting and hit mapping. */
+QRectF displayTargetRect(QSizeF stageSize, QSizeF viewportSize, DisplayScaleMode mode);
 
 // The runner talks to the game screen through this small surface contract.
 // A nested canvas, terminal renderer, or remote view can replace the Qt
@@ -27,8 +41,9 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     void present(const QImage &frame) override;
     void showMessage(const QString &message) override;
     void setPausedOverlay(bool paused);
-    /** @brief Smooth the finished frame when scaling it into the window. */
-    void setDisplayAntiAliasing(bool enabled);
+    void setScaleMode(DisplayScaleMode mode);
+    void setLetterbox(bool enabled);
+    void setStageBackgroundColor(const QColor &color);
     void setInputHandler(
         std::function<void(const QString &, int, int, bool, int)> handler) override;
     void setFocusHandler(std::function<void(bool)> handler) override;
@@ -48,7 +63,9 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     QImage frame;
     QString message = "Open a SWF to begin";
     bool pausedOverlay = false;
-    bool displayAntiAliasing = false;
+    DisplayScaleMode scaleMode = DisplayScaleMode::ZoomToFit;
+    bool letterbox = true;
+    QColor stageBackground = Qt::black;
     std::function<void(const QString &, int, int, bool, int)> inputHandler;
     std::function<void(bool)> focusHandler;
     QTimer mouseMoveThrottle;

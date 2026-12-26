@@ -131,7 +131,19 @@ static QSize stageSampleGrid(const StageQuality &quality, bool forcePointSamplin
     default: return {1, 1};
     }
 }
-static QImage resolveStageSamples(const QImage &surface, QSize outputSize, QSize grid) {
+static double srgbToLinear(double value) {
+    return value <= 0.04045 ? value / 12.92
+                            : std::pow((value + 0.055) / 1.055, 2.4);
+}
+
+static double linearToSrgb(double value) {
+    value = std::clamp(value, 0., 1.);
+    return value < 0.0031308 ? value * 12.92
+                             : 1.055 * std::pow(value, 1. / 2.4) - 0.055;
+}
+
+static QImage resolveStageSamples(const QImage &surface, QSize outputSize, QSize grid,
+                                  bool linear) {
     if (grid.width() == 1 && grid.height() == 1)
         return surface;
     QImage output(outputSize, QImage::Format_ARGB32_Premultiplied);
@@ -140,21 +152,49 @@ static QImage resolveStageSamples(const QImage &surface, QSize outputSize, QSize
         auto *destination = reinterpret_cast<QRgb *>(output.scanLine(y));
         for (int x = 0; x < outputSize.width(); ++x) {
             int red = 0, green = 0, blue = 0, alpha = 0;
+            double linearRed = 0., linearGreen = 0., linearBlue = 0.;
             for (int sampleY = 0; sampleY < grid.height(); ++sampleY) {
                 const auto *source = reinterpret_cast<const QRgb *>(
                     surface.constScanLine(y * grid.height() + sampleY));
                 for (int sampleX = 0; sampleX < grid.width(); ++sampleX) {
                     const auto pixel = source[x * grid.width() + sampleX];
-                    red += qRed(pixel);
-                    green += qGreen(pixel);
-                    blue += qBlue(pixel);
-                    alpha += qAlpha(pixel);
+                    const auto pixelAlpha = qAlpha(pixel);
+                    alpha += pixelAlpha;
+                    if (!linear) {
+                        red += qRed(pixel);
+                        green += qGreen(pixel);
+                        blue += qBlue(pixel);
+                        continue;
+                    }
+                    if (!pixelAlpha)
+                        continue;
+                    const auto alphaFactor = double(pixelAlpha) / 255.;
+                    const auto unpremultiply = [alphaFactor](int channel) {
+                        return std::clamp(double(channel) / (255. * alphaFactor), 0., 1.);
+                    };
+                    linearRed += srgbToLinear(unpremultiply(qRed(pixel))) * alphaFactor;
+                    linearGreen += srgbToLinear(unpremultiply(qGreen(pixel))) * alphaFactor;
+                    linearBlue += srgbToLinear(unpremultiply(qBlue(pixel))) * alphaFactor;
                 }
             }
-            destination[x] = qRgba((red + sampleCount / 2) / sampleCount,
-                                   (green + sampleCount / 2) / sampleCount,
-                                   (blue + sampleCount / 2) / sampleCount,
-                                   (alpha + sampleCount / 2) / sampleCount);
+            const auto averagedAlpha = (alpha + sampleCount / 2) / sampleCount;
+            if (!linear || alpha == 0) {
+                destination[x] = qRgba((red + sampleCount / 2) / sampleCount,
+                                       (green + sampleCount / 2) / sampleCount,
+                                       (blue + sampleCount / 2) / sampleCount,
+                                       averagedAlpha);
+                continue;
+            }
+            const auto unpremultiplyLinear = [alpha](double channel) {
+                return channel / (double(alpha) / 255.);
+            };
+            const auto premultiply = [averagedAlpha](double channel) {
+                return qRound(linearToSrgb(channel) * double(averagedAlpha));
+            };
+            destination[x] = qRgba(premultiply(unpremultiplyLinear(linearRed)),
+                                   premultiply(unpremultiplyLinear(linearGreen)),
+                                   premultiply(unpremultiplyLinear(linearBlue)),
+                                   averagedAlpha);
         }
     }
     return output;
@@ -1299,20 +1339,19 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                      bool transparentBackground) const {
     if (size.width() < 1 || size.height() < 1)
         fail("Invalid render resolution");
-    // At high physical pixel density, applying a High-or-better sample grid
-    // multiplies already-resolved display pixels again. Use QPainter's vector
-    // coverage instead; Low and Medium keep their authored sample paths.
-    const double physicalScale = swf.width > 0. && swf.height > 0.
-                                     ? std::min(size.width() / swf.width,
-                                                size.height() / swf.height)
-                                     : 0.;
+    // StageQuality still controls coverage when the caller requests a high-DPI
+    // output. Fall back to Qt vector coverage only when the requested sample
+    // surface would exceed the bounded scratch-image budget.
+    constexpr int64_t maxSampleSurfacePixels = 33554432;
+    const auto requestedGrid = stageSampleGrid(*stageQuality, forcePointSampling);
+    const auto requestedSurfacePixels = int64_t(size.width()) * requestedGrid.width() *
+                                        size.height() * requestedGrid.height();
     const bool directAntialias = !forcePointSampling && stageQuality->samples() >= 4 &&
-                                 physicalScale >= 1.25;
-    const auto sampleGrid = directAntialias ? QSize(1, 1)
-                                            : stageSampleGrid(*stageQuality, forcePointSampling);
+                                 requestedSurfacePixels > maxSampleSurfacePixels;
+    const auto sampleGrid = directAntialias ? QSize(1, 1) : requestedGrid;
     const auto surfacePixels = int64_t(size.width()) * sampleGrid.width() *
                                size.height() * sampleGrid.height();
-    if (surfacePixels > 16777216)
+    if (surfacePixels > maxSampleSurfacePixels)
         fail("Invalid sampled render resolution");
     if (placementCacheSourceHash != hash || placementCacheSize != size ||
         placementCacheQuality != stageQuality->mode) {
@@ -1341,7 +1380,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     p.setWindow(QRect(QPoint(0, 0), size));
     p.setViewport(QRect(QPoint(0, 0), surfaceSize));
     // Stage quality selects coverage and bitmap filtering before presentation.
-    const bool smooth = stageQuality->mode != StageQuality::Low;
+    const bool smooth = stageQuality->smoothBitmaps();
     // Each supersample is a point; resolve the grid once after the full scene is drawn.
     p.setRenderHint(QPainter::Antialiasing, directAntialias);
     // SWF text glyphs use binary pixel-center coverage; keep Qt's glyph hint
@@ -1357,7 +1396,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     }
     if (bounds.isEmpty()) {
         p.end();
-        return resolveStageSamples(image, size, sampleGrid);
+        return resolveStageSamples(image, size, sampleGrid, stageQuality->linear());
     }
     double scale = std::min(size.width() / bounds.width(), size.height() / bounds.height()) *
                    (asset >= 0 ? .85 : 1.);
@@ -1425,7 +1464,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
         }
     }
     p.end();
-    return resolveStageSamples(image, size, sampleGrid);
+    return resolveStageSamples(image, size, sampleGrid, stageQuality->linear());
 }
 std::optional<uint64_t> Movie::frameIndexForLabel(const QString &label) const {
     return timeline.frameIndexForLabel(label, !actionScript3);

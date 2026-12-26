@@ -479,22 +479,49 @@ struct Asset {
 };
 /** @brief The stage quality seen by all AVM1 timelines and loaded levels. */
 struct StageQuality {
-    enum Mode { Low, Medium, High, Best, High8, High16 };
+    enum Mode {
+        Low,
+        Medium,
+        High,
+        Best,
+        High8x8,
+        High8x8Linear,
+        High16x16,
+        High16x16Linear,
+    };
     Mode mode = High;
-    bool returnToBest = false;
+    Mode returnMode = High;
 
     /** @brief Resolve a case-insensitive AVM quality name. */
     static std::optional<Mode> parse(const QString &value);
+    /** @brief Return the AVM-facing uppercase quality name. */
     QString name() const;
+    /** @brief Return the stable lowercase protocol token, including Linear variants. */
+    QString token() const;
+    /** @brief Return the desktop menu label for this exact quality mode. */
+    QString displayName() const;
     int samples() const;
+    bool linear() const {
+        return mode == High8x8Linear || mode == High16x16Linear;
+    }
+    bool smoothBitmaps() const {
+        return mode == Best || mode == High8x8 || mode == High8x8Linear ||
+               mode == High16x16 || mode == High16x16Linear;
+    }
     double highQuality() const { return mode == Best ? 2. : mode == High ? 1. : 0.; }
     void set(Mode next) {
+        if (next != Low)
+            returnMode = next;
         mode = next;
-        returnToBest = next == Best || next == High8 || next == High16;
     }
-    /** @brief ToggleQuality preserves a previously selected Best across Low. */
+    /** @brief ToggleQuality preserves the exact previously selected non-Low mode. */
     void toggle() {
-        mode = mode == High || mode == Best ? Low : returnToBest ? Best : High;
+        if (mode == Low)
+            mode = returnMode == Low ? High : returnMode;
+        else {
+            returnMode = mode;
+            mode = Low;
+        }
     }
 };
 

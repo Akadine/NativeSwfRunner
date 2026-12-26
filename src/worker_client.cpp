@@ -88,6 +88,9 @@ WorkerClient::WorkerClient() {
                 return;
             }
             if (type == "ready") {
+                if (statusHandler && object["quality"].isString())
+                    statusHandler(QStringLiteral("quality:%1")
+                                      .arg(object["quality"].toString()));
                 negotiatingFormat = QLatin1String(workerPngFrameFormat);
                 const auto formats = object["frameFormats"].toArray();
                 for (const auto &format : formats) {
@@ -135,6 +138,9 @@ WorkerClient::WorkerClient() {
                     statusHandler(QStringLiteral("advanced:%1:%2")
                                       .arg(pendingTick)
                                       .arg(object["paused"].toBool() ? 1 : 0));
+                if (statusHandler && object["quality"].isString())
+                    statusHandler(QStringLiteral("quality:%1")
+                                      .arg(object["quality"].toString()));
                 dispatchIfIdle();
             } else if (type == "frame") {
                 bool ok = false;
@@ -151,6 +157,9 @@ WorkerClient::WorkerClient() {
                     pendingFrameFormat = announced;
                 pendingFrameWidth = object["width"].toInt(0);
                 pendingFrameHeight = object["height"].toInt(0);
+                if (statusHandler && object["quality"].isString())
+                    statusHandler(QStringLiteral("quality:%1")
+                                      .arg(object["quality"].toString()));
                 traceProtocol(QStringLiteral("frame-reply tick=%1 simulation=%2 format=%3")
                                   .arg(pendingTick)
                                   .arg(ok ? lastSimulationFrameSequence : 0)
@@ -162,6 +171,16 @@ WorkerClient::WorkerClient() {
                                   : QStringLiteral("fullscreen:0"));
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
+            } else if (type == "quality" && statusHandler &&
+                       object["quality"].isString()) {
+                statusHandler(QStringLiteral("quality:%1")
+                                  .arg(object["quality"].toString()));
+            } else if (type == "input-accepted") {
+                if (statusHandler && object["quality"].isString())
+                    statusHandler(QStringLiteral("quality:%1")
+                                      .arg(object["quality"].toString()));
+                if (statusHandler)
+                    statusHandler(type);
             } else if (type == "stream-stop" && statusHandler) {
                 statusHandler(QStringLiteral("stream-stop:%1").arg(object["asset"].toInt()));
             } else if (statusHandler && type != "ready")
@@ -247,9 +266,8 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
         arguments.push_back("-nocompile");
     auto processEnvironment = QProcessEnvironment::systemEnvironment();
     // Headless probe workers retain their reference-comparison default. The
-    // live GUI supplies its device-pixel ratio so an ordinary 1x display does
-    // not spend its frame budget rasterizing 2.25x pixels that are immediately
-    // scaled back down by the canvas.
+    // live GUI pins the worker to native stage pixels and applies presentation
+    // scaling only after the completed stage image reaches the display surface.
     if (scaleFactor > 0. && std::isfinite(scaleFactor) &&
         !processEnvironment.contains(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR")))
         processEnvironment.insert(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR"),

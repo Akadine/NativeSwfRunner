@@ -20,13 +20,6 @@ inline double workerScaleFactorFromValue(const QString &value) {
                : workerDefaultScaleFactor;
 }
 
-/** Use the live display's pixel density without scaling up to the full widget size. */
-inline double workerGuiScaleFactor(double devicePixelRatio) {
-    return std::isfinite(devicePixelRatio) && devicePixelRatio > 0.
-               ? std::min(devicePixelRatio, workerDefaultScaleFactor)
-               : 1.;
-}
-
 /** Converts a logical worker viewport to rounded physical-pixel dimensions. */
 inline QSize workerViewportForScale(QSize logicalSize, double scaleFactor) {
     if (logicalSize.width() < 1 || logicalSize.height() < 1 ||

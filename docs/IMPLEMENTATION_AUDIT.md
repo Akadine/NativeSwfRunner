@@ -1173,3 +1173,21 @@ playheads and game state after the font change.
   4/4 each, and the fixture suite 152 fixtures × 2 engines with zero failures. Release runner and
   runtime targets were rebuilt in `build/` with diagnostics/timing off; Release fixture tests were
   not run because scalar support is compiled out.
+
+# 2026-12-25 (native-stage display and StageQuality controls): The live worker now renders at the
+  SWF's authored stage dimensions, independent of the window or monitor pixel density. Presentation
+  is a separate display transform with Unscaled (100%), Zoom to Fit, Stretch to Fit, and Crop to Fit;
+  letterbox background, Force preference, and all eight StageQuality choices are exposed in View.
+  Desktop presentation now uses filtered image scaling instead of nearest-neighbor enlargement,
+  without changing the rendered stage image or script-visible StageQuality. High-or-better coverage
+  samples remain active for high-density renders unless the bounded scratch surface would exceed
+  33,554,432 pixels. StageQuality tokens preserve 8x8/16x16 Linear variants through AVM quality
+  state, save/restore, and worker messages; the software sample resolver performs the linear
+  variants in software.
+  The old local RuffleTrace `SwBackend` is custom diagnostic code, not a production Ruffle backend,
+  so its raster behavior is not used as parity ground truth. The software implementation still needs
+  a direct comparison with Ruffle's production renderers. Force is persisted, but AVM2
+  `Stage.scaleMode` requests are not yet implemented, so that toggle currently has no movie-side
+  effect. Release runtime-tests pass 2,782 assertions, and Debug CTest passes 5/5. The diagnostics-
+  enabled dual-engine fixture sweep is running; the Release runner/runtime targets were rebuilt in
+  `build/` with diagnostics and timing off, so Release fixture probes are intentionally omitted.

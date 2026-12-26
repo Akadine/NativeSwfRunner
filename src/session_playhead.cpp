@@ -1646,7 +1646,10 @@ void Session::save(const QString &path) const {
     state.insert("avm1ElapsedMs", QString::number(avm1ElapsedMilliseconds()));
     state.insert("avm1RandomState", QString::number(avm1RandomState));
     state.insert("stageQuality", movie->stageQuality->name());
-    state.insert("qualityReturnToBest", movie->stageQuality->returnToBest);
+    state.insert("qualityReturnToBest", movie->stageQuality->returnMode == StageQuality::Best);
+    auto savedReturnQuality = *movie->stageQuality;
+    savedReturnQuality.mode = movie->stageQuality->returnMode;
+    state.insert("qualityReturnMode", savedReturnQuality.token());
     QJsonArray inputState;
     for (const auto &event : input)
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
@@ -1756,8 +1759,17 @@ void Session::restore(const QString &path) {
             fail("Invalid stage quality in save state");
         auto &quality = *restored.movie->stageQuality;
         quality.set(*mode);
-        if (*mode == StageQuality::Low)
-            quality.returnToBest = o.value("qualityReturnToBest").toBool();
+        if (o.contains("qualityReturnMode")) {
+            const auto returnMode =
+                StageQuality::parse(o.value("qualityReturnMode").toString());
+            quality.returnMode = returnMode && *returnMode != StageQuality::Low
+                                     ? *returnMode
+                                     : StageQuality::High;
+        } else if (*mode == StageQuality::Low) {
+            quality.returnMode = o.value("qualityReturnToBest").toBool()
+                                     ? StageQuality::Best
+                                     : StageQuality::High;
+        }
     }
     bool avm1RandomStateOk = true;
     if (!o.value("avm1RandomState").isUndefined()) {

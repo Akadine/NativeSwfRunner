@@ -1419,26 +1419,26 @@ Button2 target changes, so a clip entered with no button under it gets no ClipEv
   `Cell<Matrix>`/`Cell<ColorTransform>` and its authored Name across a character swap, and a `Replace` spends no fresh `instanceN` slot. NSR's authored decode started from a fresh `Placement{}` for any tag that carried a character id, so SnakeMania's pause overlay — `PlaceObject2 (chid: 117, dpt: 3) len=5 bytes 03 03 00 75 00` right after the `FrameLabel "pause"` of its per-player clips, whose depth 3 has held a matrix-bearing placement since the clip's first frame and was never `RemoveObject2`'d — drew the glyph at the clip origin instead of the score panel below the playfield. Verified on the reference FIRST: `avm1-placeobject2-replace-inherits-matrix-swf3-demo.swf` (frame 1 places the named `overlay` at depth 3 with `matrix(5000,2000)`, frame 2 re-places character id 2 at depth 3 with the game's verbatim flags-`0x03` payload and adds a second flags-`0x03` place at the never-occupied depth 9) answers `overlay#3.characterId = 2` at x=250 y=100 on the reference's frame-2 dump and emits
   nothing for depth 9, which the fixture's `no*` pins hold; those same pins failed 4 checks on the pre-fix NSR gate. The renamed `placeobject2-replace-keeps-name-demo.swf` pins the Name half, the reference answering `a#1.characterId = 2` at x=5 for a Replace that carries a matrix but no Name. `src/movie_tags.cpp` now tracks the frame's display list across frame boundaries (`standing`), inherits the standing child's matrix/color transform/ratio and name for `Replace`, drops the tag at an empty depth, and keeps the standing child's authored slot; `tests/runtime_tests.cpp` pins both fixtures. SnakeMania duel `sp11` then agrees: the paused-screen `framecmp` drops to changed=6711 (3.8%, the body residual), and the region framecmps (`debug-tmp/snakemania/regioncmp.py`, probe_runner's own `compare_frames` on crops) plus the red-glyph bboxes (`debug-tmp/snakemania/redbbox.py`) now land in the same place — reference red 90 px at (53..106, 301..307), NSR 88 px at the same box, against the
   pre-fix `sp6` red 55 px at (2..38, 57..63).
-- The headless Ruffle software renderer samples the pixel center on vector edges.
-  NSR can force the same coverage rule with `NSR_DISABLE_ANTIALIASING=1`.
-  This keeps the script-visible stage quality intact. In
+- Earlier probe notes attributed pixel-center vector coverage to a “headless
+  Ruffle software renderer.” The local RuffleTrace `SwBackend` is custom
+  diagnostic code, not a production backend, so that attribution is not a
+  parity guarantee. NSR can force point coverage with
+  `NSR_DISABLE_ANTIALIASING=1`, independently of script-visible StageQuality. In
   `avm1-define-text-glyph-ink-demo.swf`, an edge at 19.53125 px covers column
   19 and leaves column 20 black in this mode. Qt's antialiased path gives
   the edge fractional coverage during normal High-quality playback.
-- At High-or-better quality (`samples>=4`), a physical output already at least
-  1.25× the SWF stage dimensions uses QPainter vector antialiasing at output
-  resolution instead of multiplying the render by its additional sample grid.
-  This keeps Low, Medium, and point-sampled output unchanged while avoiding
-  redundant supersampling on high-DPI targets, including the High8x8/High16x16
-  modes. In the `alphabase56.swf` Release
-  benchmark, 60 requested frames fell from 1036 ms to a five-run median of 738 ms
-  (17.27→12.30 ms per requested frame; median render time 899.6→601.6 ms). The no-SPACE frame still has no
-  projectile; the Ruffle frame difference rises from 0.2% to 0.9% from edge
-  coverage. Evidence is recorded under `debug-tmp/alphabase56/perf/`.
-  SWF text glyphs keep Qt text antialiasing disabled even on this direct-AA
-  path, matching the renderer's binary pixel-center glyph coverage while
-  retaining antialiasing for vector edges. The GUI's display-scaling
-  antialiasing option is a separate post-render setting.
+- High-or-better StageQuality keeps its 4/8/16 coverage samples even when the
+  requested output is already at high physical resolution. The renderer falls
+  back to direct Qt vector coverage only when the supersampled scratch surface
+  would exceed 33,554,432 pixels. SWF text glyphs keep Qt text antialiasing
+  disabled; the software resolver handles 8x8/16x16 Linear variants in linear
+  sRGB. Desktop presentation separately uses filtered image scaling, so the
+  display transform no longer magnifies each native stage pixel as a hard
+  nearest-neighbor block. StageQuality has eight choices, and its coverage
+  resolve still happens before that presentation transform.
+  These choices model the controls but are not yet validated against Ruffle's
+  production GPU backends. The View-menu Force toggle is persisted, but
+  AVM2 Stage.scaleMode requests are not yet implemented.
 
 ## Loaded-level navigation: goto flags, pool continuation and fixture well-formedness
 

@@ -9,7 +9,6 @@
 #include "session.h"
 #include "worker.h"
 #include "worker_client.h"
-#include "worker_viewport.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QAudioDecoder>
@@ -32,6 +31,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -62,6 +62,12 @@ class Window : public QMainWindow {
     QElapsedTimer clock;
     QAction *play = nullptr, *save = nullptr, *restart = nullptr,
             *closeFile = nullptr, *preview = nullptr, *fullScreen = nullptr;
+    QMenu *scaleModeMenu = nullptr, *qualityMenu = nullptr;
+    QActionGroup *scaleModeGroup = nullptr, *qualityGroup = nullptr;
+    QAction *letterboxAction = nullptr, *forceScaleModeAction = nullptr;
+    DisplayScaleMode displayScaleMode = DisplayScaleMode::ZoomToFit;
+    bool displayLetterbox = true;
+    bool forceScaleMode = false;
     int selected = -1;
     bool previewing = false;
     bool canvasWantsFocus = true;
@@ -97,6 +103,27 @@ class Window : public QMainWindow {
             clock.invalidate();
         }
         worker.setPlaybackEnabled(state == RunnerState::Running && !previewing);
+    }
+
+    void updateViewSettings() {
+        const bool loaded = bool(session.movie);
+        if (scaleModeMenu)
+            scaleModeMenu->setEnabled(loaded);
+        if (letterboxAction)
+            letterboxAction->setEnabled(loaded);
+        if (qualityMenu)
+            qualityMenu->setEnabled(loaded);
+        if (scaleModeGroup)
+            for (auto *action : scaleModeGroup->actions())
+                action->setChecked(action->data().toInt() == int(displayScaleMode));
+        if (forceScaleModeAction)
+            forceScaleModeAction->setChecked(forceScaleMode);
+        if (letterboxAction)
+            letterboxAction->setChecked(displayLetterbox);
+        if (qualityGroup && loaded)
+            for (auto *action : qualityGroup->actions())
+                action->setChecked(action->data().toInt() ==
+                                   int(session.movie->stageQuality->mode));
     }
 
     void flushWorkerMouseMove() {
@@ -189,9 +216,18 @@ class Window : public QMainWindow {
     explicit Window(bool compileNative = true) : compileNative(compileNative) {
         autoPauseOnFocusLoss =
             QSettings().value(QStringLiteral("runner/autoPauseOnFocusLoss"), true).toBool();
-        const bool antiAliasingOn =
-            QSettings().value(QStringLiteral("runner/antiAliasing"), false).toBool();
-        canvas->setDisplayAntiAliasing(antiAliasingOn);
+        const auto savedScaleMode =
+            QSettings().value(QStringLiteral("runner/scaleMode"),
+                              int(DisplayScaleMode::ZoomToFit)).toInt();
+        if (savedScaleMode >= int(DisplayScaleMode::Unscaled) &&
+            savedScaleMode <= int(DisplayScaleMode::CropToFit))
+            displayScaleMode = DisplayScaleMode(savedScaleMode);
+        displayLetterbox =
+            QSettings().value(QStringLiteral("runner/letterbox"), true).toBool();
+        forceScaleMode =
+            QSettings().value(QStringLiteral("runner/forceScaleMode"), false).toBool();
+        canvas->setScaleMode(displayScaleMode);
+        canvas->setLetterbox(displayLetterbox);
         setWindowTitle("Native SWF Runner — development build");
         resize(1120, 800);
         setAcceptDrops(true);
@@ -236,6 +272,45 @@ class Window : public QMainWindow {
         quit->setShortcut(QKeySequence::Quit);
         connect(quit, &QAction::triggered, this, &QWidget::close);
         auto view = menuBar()->addMenu("&View");
+        scaleModeMenu = view->addMenu("Scale Mode");
+        scaleModeGroup = new QActionGroup(this);
+        scaleModeGroup->setExclusive(true);
+        const std::array scaleModes{
+            std::pair{QStringLiteral("Unscaled (100%)"), DisplayScaleMode::Unscaled},
+            std::pair{QStringLiteral("Zoom to Fit"), DisplayScaleMode::ZoomToFit},
+            std::pair{QStringLiteral("Stretch to Fit"), DisplayScaleMode::StretchToFit},
+            std::pair{QStringLiteral("Crop to Fit"), DisplayScaleMode::CropToFit},
+        };
+        for (const auto &[label, mode] : scaleModes) {
+            auto *action = scaleModeMenu->addAction(label);
+            action->setCheckable(true);
+            action->setData(int(mode));
+            scaleModeGroup->addAction(action);
+            connect(action, &QAction::triggered, this, [this, mode] {
+                displayScaleMode = mode;
+                QSettings().setValue(QStringLiteral("runner/scaleMode"), int(mode));
+                canvas->setScaleMode(mode);
+                refresh();
+            });
+        }
+        connect(scaleModeMenu, &QMenu::aboutToShow, this, [this] { updateViewSettings(); });
+        scaleModeMenu->addSeparator();
+        forceScaleModeAction = scaleModeMenu->addAction("Force");
+        forceScaleModeAction->setCheckable(true);
+        forceScaleModeAction->setToolTip(
+            "Stored preference for overriding movie Stage.scaleMode requests; that API is not implemented yet.");
+        connect(forceScaleModeAction, &QAction::toggled, this, [this](bool enabled) {
+            forceScaleMode = enabled;
+            QSettings().setValue(QStringLiteral("runner/forceScaleMode"), enabled);
+        });
+        letterboxAction = view->addAction("Letterbox");
+        letterboxAction->setCheckable(true);
+        connect(letterboxAction, &QAction::toggled, this, [this](bool enabled) {
+            displayLetterbox = enabled;
+            QSettings().setValue(QStringLiteral("runner/letterbox"), enabled);
+            canvas->setLetterbox(enabled);
+        });
+        view->addSeparator();
         fullScreen = view->addAction("Full screen");
         fullScreen->setCheckable(true);
         fullScreen->setShortcut(QKeySequence(Qt::Key_F11));
@@ -244,6 +319,39 @@ class Window : public QMainWindow {
         connect(fullScreen, &QAction::triggered, this, [this](bool enabled) {
             setRunnerFullScreen(enabled);
         });
+        view->addSeparator();
+        qualityMenu = view->addMenu("Quality");
+        qualityGroup = new QActionGroup(this);
+        qualityGroup->setExclusive(true);
+        const std::array qualityModes{
+            StageQuality::Low,
+            StageQuality::Medium,
+            StageQuality::High,
+            StageQuality::Best,
+            StageQuality::High8x8,
+            StageQuality::High8x8Linear,
+            StageQuality::High16x16,
+            StageQuality::High16x16Linear,
+        };
+        for (const auto mode : qualityModes) {
+            auto *action = qualityMenu->addAction(StageQuality{mode}.displayName());
+            action->setCheckable(true);
+            action->setData(int(mode));
+            qualityGroup->addAction(action);
+            connect(action, &QAction::triggered, this, [this, mode] {
+                if (!session.movie)
+                    return;
+                session.movie->stageQuality->set(mode);
+                if (worker.running() && !previewing) {
+                    worker.send({{"command", "quality"},
+                                 {"quality", session.movie->stageQuality->token()}});
+                    worker.send({{"command", "render"}});
+                }
+                updateViewSettings();
+                refresh();
+            });
+        }
+        connect(qualityMenu, &QMenu::aboutToShow, this, [this] { updateViewSettings(); });
         auto emulation = menuBar()->addMenu("&Run");
         play = emulation->addAction("Pause / resume");
         play->setShortcut(QKeySequence("Ctrl+P"));
@@ -291,6 +399,7 @@ class Window : public QMainWindow {
             if (!path.isEmpty())
                 guard([&] {
                     session.restore(path);
+                    canvas->setStageBackgroundColor(session.movie->background);
                     stopSound();
                     prepareRuntimeAudio();
                     worker.send({{"command", "restore"}, {"path", path}});
@@ -332,15 +441,6 @@ class Window : public QMainWindow {
             QSettings().setValue(QStringLiteral("runner/autoPauseOnFocusLoss"), enabled);
             statusBar()->showMessage(enabled ? "Auto-pause on focus loss enabled"
                                              : "Auto-pause on focus loss disabled", 3000);
-        });
-        auto antiAliasing = options->addAction("Anti-aliasing (display scaling)");
-        antiAliasing->setCheckable(true);
-        antiAliasing->setChecked(antiAliasingOn);
-        connect(antiAliasing, &QAction::toggled, this, [this](bool enabled) {
-            QSettings().setValue(QStringLiteral("runner/antiAliasing"), enabled);
-            canvas->setDisplayAntiAliasing(enabled);
-            statusBar()->showMessage(enabled ? "Anti-aliasing enabled"
-                                             : "Anti-aliasing disabled", 3000);
         });
         auto resolution = options->addAction("Render resolution…");
         connect(resolution, &QAction::triggered, this, [this] {
@@ -999,6 +1099,7 @@ class Window : public QMainWindow {
                                          : "Loading SWF through the interpreter (-nocompile)…");
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             session.open(gamePath, compileNative);
+            canvas->setStageBackgroundColor(session.movie->background);
             previewing = false;
             // Clear the previous movie's audio before the new worker can emit
             // its first sound events.
@@ -1055,6 +1156,15 @@ class Window : public QMainWindow {
                 }
             } else if (status.startsWith("fullscreen:")) {
                 setRunnerFullScreen(status.mid(QStringLiteral("fullscreen:").size()) == "1");
+            } else if (status.startsWith("quality:")) {
+                if (session.movie) {
+                    const auto mode =
+                        StageQuality::parse(status.mid(QStringLiteral("quality:").size()));
+                    if (mode) {
+                        session.movie->stageQuality->set(*mode);
+                        updateViewSettings();
+                    }
+                }
             } else if (status.startsWith("advanced:")) {
                 const auto fields = status.split(':');
                 if (fields.size() == 3) {
@@ -1068,7 +1178,7 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative,
-                workerGuiScaleFactor(canvas->devicePixelRatioF()));
+                1.);
             worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
             populate();
@@ -1152,6 +1262,7 @@ class Window : public QMainWindow {
     }
     void refresh() {
         bool loaded = bool(session.movie);
+        updateViewSettings();
         bool running = loaded && (session.playable || previewing);
         play->setEnabled(running);
         save->setEnabled(loaded && session.paused && !previewing);

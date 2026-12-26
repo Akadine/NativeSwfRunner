@@ -23,6 +23,7 @@
 #include <QKeyEvent>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -30,6 +31,7 @@
 #include <iostream>
 #include <limits>
 #include <thread>
+#include <tuple>
 #include <utility>
 
 static std::atomic_uint64_t runtimeAssertions{0};
@@ -382,10 +384,64 @@ int main(int argc, char **argv) {
                   nsr::workerInputPointForScale(QPointF(455, 7), 2.25) ==
                       QPointF(1023.75, 15.75),
               "Worker physical-scale viewport dimensions or input mapping are invalid");
-        check(nsr::workerGuiScaleFactor(1.) == 1. && nsr::workerGuiScaleFactor(2.) == 2. &&
-                  nsr::workerGuiScaleFactor(3.) == 2.25 &&
-                  nsr::workerGuiScaleFactor(std::numeric_limits<double>::quiet_NaN()) == 1.,
-              "The live GUI must follow display density without rendering to the full widget size");
+        check(nsr::displayTargetRect({400, 300}, {800, 600},
+                                     nsr::DisplayScaleMode::Unscaled) ==
+                      QRectF(200, 150, 400, 300) &&
+                  nsr::displayTargetRect({400, 300}, {1000, 600},
+                                         nsr::DisplayScaleMode::ZoomToFit) ==
+                      QRectF(100, 0, 800, 600) &&
+                  nsr::displayTargetRect({400, 300}, {1000, 600},
+                                         nsr::DisplayScaleMode::StretchToFit) ==
+                      QRectF(0, 0, 1000, 600) &&
+                  nsr::displayTargetRect({400, 300}, {1000, 600},
+                                         nsr::DisplayScaleMode::CropToFit) ==
+                      QRectF(0, -75, 1000, 750),
+              "Native-size display scaling modes produced incorrect target rectangles");
+        {
+            nsr::QtDisplaySurface surface;
+            surface.resize(600, 600);
+            surface.present(QImage(400, 200, QImage::Format_ARGB32_Premultiplied));
+            bool centeredInput = true;
+            for (const auto mode : {nsr::DisplayScaleMode::Unscaled,
+                                    nsr::DisplayScaleMode::ZoomToFit,
+                                    nsr::DisplayScaleMode::StretchToFit,
+                                    nsr::DisplayScaleMode::CropToFit}) {
+                surface.setScaleMode(mode);
+                centeredInput = centeredInput &&
+                                surface.framePoint(QPoint(300, 300)) == QPoint(200, 100);
+            }
+            check(centeredInput,
+                  "Pointer mapping must use the same transform as native-stage display scaling");
+        }
+        {
+            using Mode = nsr::StageQuality::Mode;
+            const std::array choices{
+                std::tuple{Mode::Low, QStringLiteral("low"), QStringLiteral("LOW"), 1, false},
+                std::tuple{Mode::Medium, QStringLiteral("medium"), QStringLiteral("MEDIUM"), 2, false},
+                std::tuple{Mode::High, QStringLiteral("high"), QStringLiteral("HIGH"), 4, false},
+                std::tuple{Mode::Best, QStringLiteral("best"), QStringLiteral("BEST"), 4, false},
+                std::tuple{Mode::High8x8, QStringLiteral("8x8"), QStringLiteral("8X8"), 8, false},
+                std::tuple{Mode::High8x8Linear, QStringLiteral("8x8linear"), QStringLiteral("8X8"), 8, true},
+                std::tuple{Mode::High16x16, QStringLiteral("16x16"), QStringLiteral("16X16"), 16, false},
+                std::tuple{Mode::High16x16Linear, QStringLiteral("16x16linear"), QStringLiteral("16X16"), 16, true},
+            };
+            nsr::StageQuality stageQuality;
+            bool allMapped = true;
+            for (const auto &[mode, token, avmName, samples, linear] : choices) {
+                stageQuality.set(mode);
+                allMapped = allMapped && nsr::StageQuality::parse(token) == mode &&
+                            stageQuality.token() == token && stageQuality.name() == avmName &&
+                            stageQuality.samples() == samples &&
+                            stageQuality.linear() == linear;
+            }
+            stageQuality.set(Mode::High16x16Linear);
+            stageQuality.toggle();
+            const bool toggledLow = stageQuality.mode == Mode::Low;
+            stageQuality.toggle();
+            check(allMapped && toggledLow &&
+                      stageQuality.mode == Mode::High16x16Linear,
+                  "The eight AVM StageQuality choices or ToggleQuality restore mode were lost");
+        }
         {
             nsr::QtDisplaySurface surface;
             QStringList keyboardEvents;
@@ -3665,22 +3721,26 @@ int main(int argc, char **argv) {
             check(presented.pixelColor(300, 20) == QColor(Qt::black) &&
                       presented.pixelColor(300, 300) == QColor(240, 40, 40),
                   "Runner letterbox bars were not black around the aspect-fitted movie stage");
-            QImage edge(2, 2, QImage::Format_ARGB32_Premultiplied);
+            QImage edge(400, 200, QImage::Format_ARGB32_Premultiplied);
             edge.fill(Qt::black);
-            edge.setPixelColor(1, 0, Qt::white);
-            edge.setPixelColor(1, 1, Qt::white);
+            for (int y = 0; y < edge.height(); ++y)
+                for (int x = edge.width() / 2; x < edge.width(); ++x)
+                    edge.setPixelColor(x, y, Qt::white);
             canvas.present(edge);
             const auto sharp = canvas.grab().toImage();
-            canvas.setDisplayAntiAliasing(true);
+            const auto pixelAtLogical = [](const QImage &image, int x, int y) {
+                const auto dpr = image.devicePixelRatio();
+                return image.pixelColor(qRound(x * dpr), qRound(y * dpr));
+            };
+            check(pixelAtLogical(sharp, 250, 300) == QColor(Qt::black) &&
+                      pixelAtLogical(sharp, 350, 300) == QColor(Qt::white),
+                  "Filtered stage scaling changed solid-color regions");
+            canvas.resize(601, 600);
+            canvas.setScaleMode(nsr::DisplayScaleMode::StretchToFit);
             const auto filtered = canvas.grab().toImage();
-            canvas.setDisplayAntiAliasing(false);
-            check(sharp.pixelColor(250, 300) == QColor(Qt::black) &&
-                      sharp.pixelColor(350, 300) == QColor(Qt::white),
-                  "Display smoothing must default off");
-            check(filtered.pixelColor(250, 300).red() > 0 &&
-                      filtered.pixelColor(250, 300).red() < 255 &&
-                      canvas.grab().toImage() == sharp,
-                  "Display smoothing must update the current frame live");
+            const auto edgeRed = pixelAtLogical(filtered, 300, 300).red();
+            check(edgeRed > 0 && edgeRed < 255,
+                  "Fractional display scaling must filter the stage edge rather than pixelate it");
             canvas.hide();
         }
         const auto levelTestSpeed = s.speed;
@@ -7017,18 +7077,20 @@ int main(int argc, char **argv) {
                       "AVM1 quality properties disagreed across target, member or variable access");
                 quality.advanceFrames(1);
             }
-            quality.advanceFrames(2);
+            quality.movie->stageQuality->set(nsr::StageQuality::High16x16Linear);
+            quality.movie->stageQuality->toggle();
             quality.pause();
             const auto qualityState = tmp.path() + "/quality.nsstate";
             quality.save(qualityState);
             nsr::Session reloaded;
             reloaded.restore(qualityState);
-            check(reloaded.debugScalarState().value("avm1.player.quality_samples").toInt() == 1,
+            check(reloaded.debugScalarState().value("avm1.player.quality_samples").toInt() == 1 &&
+                      reloaded.debugScalarState().value("avm1.player.quality_linear").toInt() == 0,
                   "Low stage quality did not survive a saved state");
-            reloaded.resume();
-            reloaded.advanceFrames(1);
-            check(nsr::avmNumber(reloaded.avm1GlobalProperty("numericQuality")) == 2,
-                  "A restored ToggleQuality lost its return to Best");
+            reloaded.movie->stageQuality->toggle();
+            check(reloaded.debugScalarState().value("avm1.player.quality_samples").toInt() == 16 &&
+                      reloaded.debugScalarState().value("avm1.player.quality_linear").toInt() == 1,
+                  "A restored ToggleQuality lost its exact 16x16 Linear return mode");
             if (pointSamplingOverride)
                 qputenv("NSR_DISABLE_ANTIALIASING", previousPointSamplingValue);
             else
@@ -10892,13 +10954,29 @@ int main(int argc, char **argv) {
         check(junctionImage.pixelColor(55, 70) == QColor(255, 0, 0) &&
                   junctionImage.pixelColor(60, 55) == QColor(0, 0, 0) &&
                   junctionImage.pixelColor(55, 55) == QColor(0, 0, 0),
-              "MoveTo-junction glyph raster differs from the Ruffle desktop reference");
+              "MoveTo-junction glyph raster differs from the pinned software baseline");
         s.movie->stageQuality->set(nsr::StageQuality::Low);
         const auto junctionLowImage = s.movie->render(0, {650, 550});
         check(junctionImage.pixelColor(56, 66) == QColor(64, 0, 0),
-              "High stage quality did not resolve the Ruffle 2x2 edge coverage");
+              "High stage quality did not resolve the 2x2 edge coverage");
         check(junctionLowImage.pixelColor(56, 66) == QColor(0, 0, 0),
               "Low stage quality did not retain one-sample edge coverage");
+        s.movie->stageQuality->set(nsr::StageQuality::High8x8);
+        const auto junctionEightImage = s.movie->render(0, {650, 550});
+        s.movie->stageQuality->set(nsr::StageQuality::High8x8Linear);
+        const auto junctionEightLinearImage = s.movie->render(0, {650, 550});
+        check(junctionEightImage != junctionEightLinearImage &&
+                  junctionEightLinearImage.pixelColor(56, 66).red() >
+                      junctionEightImage.pixelColor(56, 66).red(),
+              "Linear StageQuality must resolve fractional coverage in linear light");
+        const QSize junctionHighDensitySize(
+            qRound(s.movie->swf.width * 1.5), qRound(s.movie->swf.height * 1.5));
+        s.movie->stageQuality->set(nsr::StageQuality::High);
+        const auto junctionHighDensityHigh = s.movie->render(0, junctionHighDensitySize);
+        s.movie->stageQuality->set(nsr::StageQuality::High16x16);
+        const auto junctionHighDensity16 = s.movie->render(0, junctionHighDensitySize);
+        check(junctionHighDensityHigh != junctionHighDensity16,
+              "High-DPI rendering must preserve the selected 16x StageQuality sample count");
         s.movie->stageQuality->set(nsr::StageQuality::High);
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
@@ -11759,16 +11837,10 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames[1].value(3).matrix.dy() == 100,
               "PlaceObject2 Replace without HasMatrix inherits the standing child's transform and a Replace at an empty depth emits nothing");
         s.open(dir + "/avm1-define-text-glyph-ink-demo.swf");
-        // The reference's software surface rasterizes AVM1 fills with pixel-center
-        // sampling only: SwBackend::paintPrepared tests (px + 0.5, py + 0.5) and no
-        // subsample grid (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505),
-        // and the stage quality's anti-aliasing setting has no effect there
-        // (../RuffleTrace/render/src/quality.rs:6-10). The fixture's DefineText of two
-        // rectangle glyphs therefore lands its fractional right edge at 19.53125 px and
-        // its bottom edge at 30.859375 px WITHOUT any blended edge pixels: the reference
-        // worker paints pure runs (white x0..19 and x50..69 on black, verified by the
-        // sp16 duel's scanline read), while an anti-aliased fill thins the runs and
-        // paints coverage grays -- SnakeMania's title line showed exactly this fringe.
+        // The fixture's DefineText of two rectangle glyphs lands a fractional right
+        // edge at 19.53125 px and bottom edge at 30.859375 px. This pinned software
+        // baseline preserves the observed pure runs (white x0..19 and x50..69 on
+        // black); the custom local SwBackend is not production-renderer ground truth.
         check(s.playable && s.movie->render(0, {650, 550}).pixelColor(19, 15) == QColor(255, 255, 255) &&
                   s.movie->render(0, {650, 550}).pixelColor(20, 15) == QColor(0, 0, 0) &&
                   s.movie->render(0, {650, 550}).pixelColor(10, 30) == QColor(255, 255, 255) &&

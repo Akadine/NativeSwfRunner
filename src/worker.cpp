@@ -176,6 +176,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                                 QLatin1String(workerRawFrameFormat)}},
                     {"playable", session.playable},
                     {"capability", session.capabilityState()},
+                    {"quality", session.movie->stageQuality->token()},
                     {"compilationPlan", artifact.codeCurrent},
                     {"assetSource", sourcePath},
                     {"width", session.resolution.width()},
@@ -201,6 +202,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                         {"width", width},
                         {"height", height},
                         {"tick", workerTick(session)},
+                        {"quality", session.movie->stageQuality->token()},
                         {"simulationFrameSequence",
                          QString::number(session.simulationFrameSequence)}});
             sendFrame(encoded);
@@ -250,6 +252,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 timingMaxTickUs = std::max(timingMaxTickUs, elapsedUs);
                 reply(out, {{"type", "advanced"},
                             {"tick", workerTick(session)},
+                            {"quality", session.movie->stageQuality->token()},
                             {"simulationFrameSequence",
                              QString::number(session.simulationFrameSequence)},
                             {"paused", session.paused &&
@@ -271,6 +274,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 timingMaxTickUs = std::max(timingMaxTickUs, elapsedUs);
                 reply(out, {{"type", "advanced"},
                             {"tick", workerTick(session)},
+                            {"quality", session.movie->stageQuality->token()},
                             {"simulationFrameSequence",
                              QString::number(session.simulationFrameSequence)},
                             {"paused", session.paused &&
@@ -326,6 +330,19 @@ int runWorker(int argc, char **argv, bool compileNative) {
                             {"height", physicalSize.height()}});
                 continue;
             }
+            if (name == "quality") {
+                const auto quality =
+                    StageQuality::parse(command["quality"].toString());
+                if (!session.movie || !quality) {
+                    reply(out, {{"type", "error"},
+                                {"message", "invalid stage quality"}});
+                    continue;
+                }
+                session.movie->stageQuality->set(*quality);
+                reply(out, {{"type", "quality"},
+                            {"quality", session.movie->stageQuality->token()}});
+                continue;
+            }
             if (name == "goto") {
                 if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
@@ -375,7 +392,8 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 sendFullScreenRequest();
                 sendSoundEvents(out, session);
                 if (event != "mousemove")
-                    reply(out, {{"type", "input-accepted"}});
+                    reply(out, {{"type", "input-accepted"},
+                                {"quality", session.movie->stageQuality->token()}});
                 continue;
             }
             if (name == "replay") {

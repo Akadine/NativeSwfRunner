@@ -74,15 +74,20 @@ variables produce the same initial draws.
 Both the probe runner and `tests/fixture_tests.py` accept `NSR_BINARY` as an
 absolute path to a specific NSR executable. They default to the Debug tree.
 
-Poll `avm1.player.quality_samples` to compare the stage's requested quality with
-RuffleTrace `1bd3b7b5` or later. Low returns 1, Medium 2, and High and Best 4.
-Use `mouse = x y down` and `mouse = x y up` between shots to avoid advancing
-the movie during a button press. The headless worker's `SwBackend` now uses
-that sample count and downsamples its supersampled surface for the capture.
-`NSR_DISABLE_ANTIALIASING=1` forces NSR's stage renderer to point sampling; it
-is not the GUI's post-render scaling AA setting. Leave it unset when testing
-whether a script visibly switches stage quality. GUI post-render AA is not
-applied to worker screenshots.
+Poll `avm1.player.quality_samples` and `avm1.player.quality_linear` to inspect
+NSR's requested StageQuality mode. Low returns 1, Medium 2, High and Best 4,
+8x8 modes 8, and 16x16 modes 16. The live GUI renders the worker buffer at the
+SWF's native stage dimensions; its View menu scales that completed image using
+Unscaled, Zoom to Fit, Stretch to Fit, or Crop to Fit with filtered image
+sampling. The worker's default 2.25x viewport remains available for headless
+probe comparisons; the selected 4/8/16 coverage samples remain active at that
+resolution unless the bounded scratch surface would exceed 33,554,432 pixels.
+
+The local `RuffleTrace` `SwBackend` is custom diagnostic code, not a
+production Ruffle renderer or a source of pixel-parity truth. Compare NSR's
+software output with production Ruffle backends before claiming raster parity.
+`NSR_DISABLE_ANTIALIASING=1` forces point coverage in NSR's stage renderer;
+it is separate from the filtered display scaling used by the live widget.
 
 `python3 debug-tmp/framecmp.py nsr.frame ruffle.frame diff.png` reports
 every unequal RGB pixel. The route's built-in pixel comparison uses a
