@@ -251,6 +251,35 @@ void Session::reorderAvm1GotoBindEntries(
         return;
     const auto actionTarget = queue[destinationIndex].navigationActionTarget;
     const auto actionFrame = queue[destinationIndex].navigationActionFrame;
+    const auto destinationEntry = queue[destinationIndex];
+    if (destinationEntry.playerExecutionPass &&
+        destinationEntry.playerPassDestinationEntry) {
+        for (auto &entry : queue) {
+            if (entry.order <= destinationEntryOrder ||
+                !entry.hasPlacementBirth || !entry.target ||
+                !entry.placementOwner)
+                continue;
+            auto topChild = entry.target;
+            auto parentValue = topChild->get(QStringLiteral("parent"));
+            auto parentObject = std::get_if<AvmObjectPtr>(&parentValue);
+            auto parent = parentObject ? *parentObject : AvmObjectPtr{};
+            while (parent && parent != target) {
+                topChild = parent;
+                parentValue = topChild->get(QStringLiteral("parent"));
+                parentObject = std::get_if<AvmObjectPtr>(&parentValue);
+                parent = parentObject ? *parentObject : AvmObjectPtr{};
+            }
+            if (parent != target ||
+                avmNumber(topChild->get(QStringLiteral("__timelinePlacementBirth"))) >
+                    double(destinationFrame))
+                continue;
+            entry.playerExecutionPass = true;
+            entry.playerPassDestinationEntry = true;
+            entry.playerPassDestinationParentOrder = destinationEntryOrder;
+            entry.executionSequence = destinationEntry.executionSequence;
+            entry.navigationActionSource = destinationEntry.navigationActionSource;
+        }
+    }
     if (actionTarget && actionTarget != target) {
         // The reference drains a placed child's subtree before the parent's
         // next placement, while preserving direct siblings' authored tag order.

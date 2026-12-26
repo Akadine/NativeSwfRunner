@@ -837,6 +837,8 @@ class Session {
         AvmObjectPtr navigationActionSource;
         /** Goto destination belongs to the player-pass tail, after regular entries. */
         bool playerPassDestinationEntry = false;
+        /** First-frame placement entry tied to one Goto's bound destination cohort. */
+        uint64_t playerPassDestinationParentOrder = 0;
         uint64_t rootFrame = 0;
         int levelId = 0;
         Session *targetSession = nullptr;

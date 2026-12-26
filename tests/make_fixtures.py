@@ -5215,6 +5215,24 @@ existing_pass_order_root = (
     swf_builder.addPlaceObject2(1, 925, name='parent') + tag(1) + tag(1))
 (out/'avm1-goto-existing-child-player-pass-order-demo.swf').write_bytes(
     swf(movie(existing_pass_order_root, frames=2), version=3))
+# A parent's own Goto reaches frame 2, where a cached child is first placed.
+# Ruffle runs the parent destination action before that child's first-frame
+# action; pin this as a control against over-promoting preassigned children.
+preassigned_pass_child = swf_builder.addDefineSprite(
+    926, 1,
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+preassigned_pass_parent = swf_builder.addDefineSprite(
+    927, 2,
+    doAction(avm1_long_action(0x81, u16(1)) + bytes([0x07, 0])) + tag(1) +
+    swf_builder.addPlaceObject2(1, 926, name='child') +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+preassigned_pass_root = (
+    preassigned_pass_child + preassigned_pass_parent +
+    doAction(goto_queue_set_root('order', 0)) +
+    swf_builder.addPlaceObject2(1, 927, name='parent') +
+    tag(1) + tag(1))
+(out/'avm1-goto-preassigned-child-player-pass-order-demo.swf').write_bytes(
+    swf(movie(preassigned_pass_root, frames=2), version=3))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets
@@ -5808,10 +5826,9 @@ legacy_text = (u16(61) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
 legacy_tags = (legacy_font + legacy_info + tag(11, legacy_text) +
                tag(26, bytes([6]) + u16(1) + u16(61) + matrix(2000, 2000)))
 (out/'embedded-font-legacy-demo.swf').write_bytes(swf(movie(legacy_tags + tag(1))))
-# DefineText glyph coverage rung: the reference software surface rasterizes AVM1
-# shape/text fills with pixel-center sampling only -- SwBackend::paintPrepared tests
-# (px + 0.5, py + 0.5) and nothing else (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505),
-# and StageQuality's anti-aliasing flag has no effect (../RuffleTrace/render/src/quality.rs:6-10).
+# DefineText glyph coverage rung for NSR's existing software-output baseline.
+# The local RuffleTrace SwBackend is custom diagnostic code, not a production
+# Ruffle backend or ground truth; this fixture does not establish renderer parity.
 # Two legacy DefineFont (tag 10) rectangle glyphs at font height 800 twips put their
 # right/bottom edges INSIDE pixels: width 500 em * (800 / 1024) / 20 = 19.53125 px,
 # height 790 em * (800 / 1024) / 20 = 30.859375 px, and a 1000 twips advance lands the

@@ -1189,5 +1189,19 @@ playheads and game state after the font change.
   a direct comparison with Ruffle's production renderers. Force is persisted, but AVM2
   `Stage.scaleMode` requests are not yet implemented, so that toggle currently has no movie-side
   effect. Release runtime-tests pass 2,782 assertions, and Debug CTest passes 5/5. The diagnostics-
-  enabled dual-engine fixture sweep is running; the Release runner/runtime targets were rebuilt in
-  `build/` with diagnostics and timing off, so Release fixture probes are intentionally omitted.
+  enabled dual-engine fixture sweep passes 160 fixtures × 2 engines with zero failures. The Release
+  runner/runtime targets were last rebuilt in `build/` with diagnostics and timing off; a final
+  rebuild after the AVM1 ordering change is still required, and Release fixtures remain omitted.
+
+# 2026-12-25 (alphabase56 Goto-bound child pass): `reorderAvm1GotoBindEntries` ties newly bound
+  descendant placement entries to their Goto destination's player-pass sequence and ordering slot,
+  rather than promoting every preassigned clip sequence globally. On the no-SPACE route this fixes
+  the `first_div=34,910` split: Ruffle's `rotat/move` first-frame entries now precede `x0y1`'s
+  destination Stop. The current trace matches through 76,312 normalized actions; the next split at
+  76,313 is `gentil.x0y0.rotat.move.perso.marche.degrad` versus the parent `gentil` frame-5
+  destination. A broad timeline sort was rejected because it reordered that unrelated existing
+  child entry. `avm1-goto-preassigned-child-player-pass-order-demo.swf` is a direct self-Goto control
+  and passes at Ruffle's `order=32` on both engines. SwfWalker validates its FWS v3 framing, two
+  root/sprite frames, and complete tag stream. CTest 5/5 and the full 160-fixture dual-engine sweep
+  pass. The final diagnostics/scalars-off Release rebuild succeeded, and Release runtime-tests pass
+  2,782 assertions; no Release fixture tests were run. Commit is pending.

@@ -118,7 +118,8 @@ EXPECT = {
                        ('=', 'avm1.root.memberHigh', high),
                        ('=', 'avm1.root.numericQuality', high)])
         for i, (samples, high) in enumerate([
-            (4, 1), (4, 2), (1, 0), (4, 2), (2, 0), (4, 1), (1, 0), (1, 0), (4, 2)])
+            (4, 1), (4, 2), (1, 0), (4, 2), (2, 0),
+            (4, 1), (1, 0), (1, 0), (4, 2)])
     ],
     'embedded-font-moveto-junction-demo.swf': [
         (0, []),
@@ -598,6 +599,9 @@ EXPECT = {
     ],
     'avm1-goto-destination-stop-player-pass-order-demo.swf': [
         (1, [('=', 'avm1.root.order', 23.0)]),
+    ],
+    'avm1-goto-preassigned-child-player-pass-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 32.0)]),
     ],
     'avm1-keypress-goto-regular-player-pass-demo.swf': [
         ([['key:SPACE', 0, 0, True]], 1,

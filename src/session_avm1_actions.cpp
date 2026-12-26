@@ -154,6 +154,14 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         const auto precedesPlayerEntry = [this](
             const DeferredFrameScript &entry,
             const DeferredFrameScript &current) {
+            if (entry.playerPassDestinationParentOrder == current.order)
+                return true;
+            if (current.playerPassDestinationParentOrder == entry.order)
+                return false;
+            if (entry.playerPassDestinationParentOrder &&
+                entry.playerPassDestinationParentOrder ==
+                    current.playerPassDestinationParentOrder)
+                return entry.order < current.order;
             if (entry.playerPassDestinationEntry !=
                 current.playerPassDestinationEntry)
                 return !entry.playerPassDestinationEntry;
