@@ -221,7 +221,8 @@ static bool timelineDepthRemovedBeforePlacement(const Timeline *timeline, uint16
  * the reference removes the whole subtree from the display list and does not run its frame
  * actions while detached. Dynamic objects without a parent chain are left alone.
  */
-static bool timelineClipReachableFromRoot(const AvmObjectPtr &clip, const AvmObjectPtr &root) {
+bool Session::timelineClipReachableFromRoot(
+    const AvmObjectPtr &clip, const AvmObjectPtr &root) const {
     QSet<const AvmObject *> visited;
     auto current = clip;
     while (current && current != root) {
@@ -1624,6 +1625,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             deferred.placementBirth = placement.birth;
                             deferred.placementOwner = parent;
                             deferred.hasPlacementBirth = true;
+                            deferred.freshPlacementEntry = !wasPlaced;
                             if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                                 Logger::global().scoped("avm1.queue").debug(
                                     "push order=" + std::to_string(deferred.order) +

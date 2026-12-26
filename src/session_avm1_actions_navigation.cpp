@@ -269,13 +269,38 @@ void Session::reorderAvm1GotoBindEntries(
                 parentObject = std::get_if<AvmObjectPtr>(&parentValue);
                 parent = parentObject ? *parentObject : AvmObjectPtr{};
             }
-            if (parent != target ||
-                avmNumber(topChild->get(QStringLiteral("__timelinePlacementBirth"))) >
-                    double(destinationFrame))
+            const auto placementBirth = avmNumber(
+                topChild->get(QStringLiteral("__timelinePlacementBirth")));
+            if (parent != target || placementBirth > double(destinationFrame))
                 continue;
             entry.playerExecutionPass = true;
             entry.playerPassDestinationEntry = true;
             entry.playerPassDestinationParentOrder = destinationEntryOrder;
+            // Existing entries and placements born before this destination run
+            // ahead of its DoAction. A fresh placement born on the destination
+            // frame runs after that DoAction, matching Ruffle's player queue.
+            entry.playerPassDestinationChildBeforeParent =
+                !(entry.freshPlacementEntry &&
+                  placementBirth == double(destinationFrame));
+            std::vector<uint64_t> reversedPath;
+            auto pathClip = entry.target;
+            while (pathClip && pathClip != target) {
+                const auto tagOrderValue = pathClip->get(
+                    QStringLiteral("__timelinePlacementTagOrder"));
+                const auto tagOrder = std::get_if<double>(&tagOrderValue);
+                const auto pathOrder = tagOrder
+                                           ? *tagOrder
+                                           : avmNumber(pathClip->get(
+                                                 QStringLiteral("__timelineDepth")));
+                reversedPath.push_back(uint64_t(std::max(0., pathOrder)));
+                const auto pathParentValue = pathClip->get(QStringLiteral("parent"));
+                const auto pathParent = std::get_if<AvmObjectPtr>(&pathParentValue);
+                pathClip = pathParent ? *pathParent : AvmObjectPtr{};
+            }
+            if (pathClip == target) {
+                std::reverse(reversedPath.begin(), reversedPath.end());
+                entry.playerPassDestinationPlacementPath = std::move(reversedPath);
+            }
             entry.executionSequence = destinationEntry.executionSequence;
             entry.navigationActionSource = destinationEntry.navigationActionSource;
         }
@@ -312,26 +337,17 @@ void Session::reorderAvm1GotoBindEntries(
         const auto destinationPath = placementOrderPath(target);
         if (destinationPath) {
             const auto belongsToActionFrame =
-                [actionTarget, actionFrame, &placementOrderPath, &queue](
+                [actionTarget, actionFrame, &placementOrderPath](
                     const DeferredFrameScript &entry) {
                     if (!entry.hasPlacementBirth || !entry.target ||
                         !entry.placementOwner)
                         return false;
-                    if (entry.placementOwner == actionTarget)
-                        return entry.placementBirth == actionFrame;
-                    const auto ownerPath =
-                        placementOrderPath(entry.placementOwner);
-                    if (!ownerPath)
+                    const auto path = placementOrderPath(entry.target);
+                    if (!path || !path->second)
                         return false;
-                    return std::any_of(
-                        queue.cbegin(), queue.cend(),
-                        [actionTarget, actionFrame, &ownerPath](
-                            const DeferredFrameScript &candidate) {
-                            return candidate.hasPlacementBirth &&
-                                   candidate.placementOwner == actionTarget &&
-                                   candidate.target == ownerPath->second &&
-                                   candidate.placementBirth == actionFrame;
-                        });
+                    return avmNumber(path->second->get(
+                               QStringLiteral("__timelinePlacementBirth"))) ==
+                           double(actionFrame);
                 };
             struct OrderedEntry {
                 DeferredFrameScript entry;

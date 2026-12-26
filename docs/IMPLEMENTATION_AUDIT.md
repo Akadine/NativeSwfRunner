@@ -1195,30 +1195,26 @@ playheads and game state after the font change.
 
 # 2026-12-25 (alphabase56 Goto-bound child pass): `reorderAvm1GotoBindEntries` ties newly bound
   descendant placement entries to their Goto destination's player-pass sequence and ordering slot,
-  rather than promoting every preassigned clip sequence globally. On the no-SPACE route this fixes
-  the `first_div=34,910` split: Ruffle's `rotat/move` first-frame entries now precede `x0y1`'s
-  destination Stop. The current trace matches through 76,312 normalized actions; the next split at
-  76,313 is `gentil.x0y0.rotat.move.perso.marche.degrad` versus the parent `gentil` frame-5
-  destination. A broad timeline sort was rejected because it reordered that unrelated existing
-  child entry. `avm1-goto-preassigned-child-player-pass-order-demo.swf` is a direct self-Goto control
-  and passes at Ruffle's `order=32` on both engines. SwfWalker validates its FWS v3 framing, two
-  root/sprite frames, and complete tag stream. CTest 5/5 and the full 160-fixture dual-engine sweep
-  pass. A diagnostics/scalars-off Release rebuild succeeded before the audio decoder follow-up;
-  rerun it after that source change. Release runtime-tests previously passed 2,782 assertions; no
-  Release fixture tests were run.
-  Follow-up: the `first_div=76,313` detached-child split is fixed by checking the full timeline
-  placement chain when a deferred frame entry drains. In the focused child-ActionCall/parent-
-  GotoLabel/move-rewind fixture, both engines now return `order=34` (the ancestor rewind invalidates
-  the child's stale frame action). The actual title route advances to `first_div=79,442`: NSR enters
-  `gentil.x0y1.neso` frame 1, while Ruffle runs `x0y1` frame 10's `Stop` then its GotoLabel to
-  `rotat/move`. At sim 61, NSR queued the `x0y1` destination at order 3515 and the fresh `neso`
-  placement at 3527, but drains the child first. `avm1-live-gotolabel-parent-before-fresh-child-
-  demo.swf` pins this as Ruffle `order=34` vs NSR `order=43`; the corresponding startup-only control
-  passes on both engines. Next: put a destination frame's action ahead of frame-1 entries freshly
-  bound by that destination without changing pre-existing child Goto order. The preassigned-child
-  `order=32` and detached-ancestor controls must remain green. Before adding this second red pin,
-  Debug runtime-tests passed 2,785 assertions, CTest passed 5/5, and 161 fixtures passed on both
-  engines.
+  rather than promoting every preassigned clip sequence globally. It fixed the initial
+  `first_div=34,910` split: Ruffle's `rotat/move` first-frame entries precede `x0y1`'s destination
+  Stop. At the time, a further split remained at 76,313; the follow-up below records its resolution.
+  A broad timeline sort was rejected because it reordered an unrelated existing child entry.
+  `avm1-goto-preassigned-child-player-pass-order-demo.swf` is a direct self-Goto control and passes
+  at Ruffle's `order=32` on both engines. SwfWalker validates its FWS v3 framing, two root/sprite
+  frames, and complete tag stream. The earlier CTest 5/5 and 160-fixture sweep were before the later
+  ordering and audio decoder changes; see the final verification below.
+  Follow-up: the `first_div=76,313` detached-child split was fixed by checking the full timeline
+  placement chain when a deferred frame entry drains. The next split required separate cohort
+  ordering: already-live child entries remain before the destination DoAction, fresh placements
+  born on that destination frame follow it, and sibling ties use authored placement paths. The
+  detached-ancestor and live-GotoLabel fixtures both pass on NSR/Ruffle. The final Alphabase56
+  menu → demo-room → Up → Right → SPACE probe now matches all 126,478 normalized actions
+  (`first_div=None`). Sound-event snapshots match at every sampled step (0 before/after the menu
+  hovers/clicks, 4 during the center pass, 1 on SPACE). Final Debug validation passes 2,789
+  runtime assertions, CTest 5/5, and 163 fixtures × 2 engines. Release `native-swf-runner` and
+  `runtime-tests` were rebuilt in `build/` with `NSR_ENABLE_DIAGNOSTICS=0`; Release runtime-tests
+  pass 2,789 assertions. No Release fixture tests were run. The live PCM/cutout check under actual
+  gameplay lag remains a separate audio follow-up; the route's event snapshots are aligned.
 
 # 2026-12-25 (alphabase56 SWF ADPCM amplitude): `decodeSwfAdpcm` now uses Ruffle's 3-bit step-index
   adjustment table (`[-1, -1, 2, 4]`) instead of the smaller `[-1, -1, 1, 2]`. The reported SWF has

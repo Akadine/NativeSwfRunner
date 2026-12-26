@@ -774,6 +774,9 @@ class Session {
     /// script; only the recursive bind is skipped.
     bool timelineGotoBindEquivalent(const Timeline &timeline, uint64_t fromFrame,
                                     uint64_t toFrame) const;
+    /// Whether a timeline clip and every timeline-owned ancestor remain placed under a root.
+    bool timelineClipReachableFromRoot(const AvmObjectPtr &clip,
+                                       const AvmObjectPtr &root) const;
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
                               const AvmObjectPtr &onlySubtree = {},
                               bool advanceChildren = true,
@@ -839,6 +842,12 @@ class Session {
         bool playerPassDestinationEntry = false;
         /** First-frame placement entry tied to one Goto's bound destination cohort. */
         uint64_t playerPassDestinationParentOrder = 0;
+        /** Destination-frame entries born before its DoAction keep their place ahead of it. */
+        bool playerPassDestinationChildBeforeParent = true;
+        /** Authored placement path within the destination frame, for sibling tie-breaks. */
+        std::vector<uint64_t> playerPassDestinationPlacementPath;
+        /** The queued entry belongs to a placement newly created in this pass. */
+        bool freshPlacementEntry = false;
         uint64_t rootFrame = 0;
         int levelId = 0;
         Session *targetSession = nullptr;

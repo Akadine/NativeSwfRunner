@@ -413,6 +413,16 @@ whose root placement follows the first root `DoAction` wait until that action ha
 run, while loaded-level entries retain their player-wide ordering.
 `avm1-nested-target-variable-navigation-order-demo.swf` pins a button-driven
 root goto and nested target-variable initialization on NSR and Ruffle.
+Queued frame actions also revalidate their full timeline placement chain at
+drain time: an ancestor rewind that unplaces a nested clip invalidates that
+clip's already queued destination entry, just as a direct sibling removal does.
+`avm1-goto-child-call-parent-gotolabel-order-demo.swf` covers this nested
+`DoAction`/`GotoLabel`/self-rewind case and agrees at `order=34` on both engines.
+For an active player-pass Goto destination, already-live child entries remain
+ahead of the parent action, while fresh frame-1 entries born on the destination
+frame follow it; sibling entries keep authored placement-path order. The
+`avm1-live-gotolabel-parent-before-fresh-child-demo.swf` pin and the full
+Alphabase56 lockstep route guard this split.
 
 ## References
 
