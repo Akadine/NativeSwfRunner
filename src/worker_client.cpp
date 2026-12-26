@@ -312,7 +312,12 @@ void WorkerClient::setPlaybackEnabled(bool enabled) {
 void WorkerClient::advance(double seconds, double speed, double frameRate) {
     if (!running() || !playbackEnabled || !std::isfinite(seconds) || seconds <= 0.)
         return;
-    pendingTickSeconds += seconds;
+    // The renderer and simulation share one worker. If a frame takes longer than
+    // wall-clock frame time, discard old elapsed time rather than queueing seconds
+    // of playback behind the image currently shown. This keeps pointer input close
+    // to the presented scene; playback runs at the worker's sustainable rate.
+    pendingTickSeconds = workerCappedPendingTickSeconds(
+        pendingTickSeconds, seconds, frameRate, speed);
     pendingTickSpeed = speed;
     pendingTickFrameRate = std::max(1., frameRate);
 }
@@ -329,10 +334,9 @@ bool WorkerClient::dispatchIfIdle() {
         workerNextDispatch(renderAfterSimulationStep, renderRequested, pendingTickSeconds,
                            pendingTickFrameRate, pendingTickSpeed, tickInFlight, renderInFlight);
     if (decision == WorkerDispatch::Tick) {
-        // Keep each worker command to at most one movie frame. A slow game can
-        // otherwise accumulate seconds of debt, then monopolize the worker
-        // while AvmSession::advance catches up every elapsed frame before input
-        // and rendering get another turn.
+        // Keep each worker command to at most one movie frame. `advance` also
+        // bounds pending wall time, so a slow game can't monopolize the worker
+        // catching up to a scene that is already stale on screen.
         const auto step = workerCatchUpFrameStepSeconds(
             pendingTickSeconds, pendingTickFrameRate, pendingTickSpeed);
         pendingTickSeconds -= step;

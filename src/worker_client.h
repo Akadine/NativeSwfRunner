@@ -51,6 +51,20 @@ inline constexpr double workerSimulationStepSeconds(double pendingTickSeconds,
     return 1. / (frameRate * speed);
 }
 
+/** Cap accumulated wall time to one simulation frame under worker backpressure. */
+inline constexpr double workerCappedPendingTickSeconds(double pendingTickSeconds,
+                                                       double elapsedSeconds,
+                                                       double frameRate,
+                                                       double speed) {
+    if (!(frameRate > 0.) || !(speed > 0.))
+        return 0.;
+    const auto oneFrame = 1. / (frameRate * speed);
+    if (!(oneFrame > 0.))
+        return 0.;
+    return std::min(oneFrame, std::max(0., pendingTickSeconds) +
+                                  std::max(0., elapsedSeconds));
+}
+
 enum class WorkerDispatch {
     None,
     Tick,
@@ -67,11 +81,10 @@ enum class WorkerDispatch {
  * @param tickInFlight Whether a tick reply is outstanding.
  * @param renderInFlight Whether a frame reply is outstanding.
  * @return The command to dispatch, or None while a reply is in flight or nothing is due.
- * @remarks A render owed by a completed tick outranks the next due tick. Under backpressure the
- *          GUI can accumulate several movie frames of debt before it dispatches again; tick-first
- *          ordering then defers the render forever while simulation and audio continue, leaving
- *          the canvas frozen. An input-only render request stays behind a due tick so a stream of
- *          mouse moves cannot starve simulation.
+ * @remarks A render owed by a completed tick outranks the next due tick. Pending wall time is
+ *          capped to one frame, so overload slows playback rather than building an unbounded
+ *          stale-frame backlog. An input-only render request stays behind a due tick so a stream
+ *          of mouse moves cannot starve simulation.
  */
 inline constexpr WorkerDispatch workerNextDispatch(bool renderAfterSimulationStep,
                                                    bool renderRequested,

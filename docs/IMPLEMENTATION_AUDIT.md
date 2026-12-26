@@ -1309,3 +1309,26 @@ playheads and game state after the font change.
   `nsr-room-move-noopset-{1,2,3}.worker.log`,
   `nsr-room-move-noop-array-{4,5,6}.worker.log`, and
   `duel-space-after-demo-final-avmsession-refresh.probe.txt`.
+
+# 2026-12-26 (alphabase56 live backpressure and east-room input): the route with
+  two actual north clicks followed by an early east-room click (`room-east-clicked-north.probe`)
+  matches normalized AVM1 traces at both the first and fifth post-click frames: 28,112 and
+  18,611 rows respectively, `first_div=None`. At the deterministic early east click, NSR's input
+  log reports `buttonTarget=0`; the matching traces show no AVM1 action divergence. This probe
+  does not expose Ruffle's hit target, so it does not establish target parity. GUI-side
+  `worker.protocol` tracing showed `pendingTickSeconds`
+  growing past 158 seconds under backpressure (the worker advances and renders one frame at a
+  time, but retained all elapsed wall time). `WorkerClient::advance` now caps that pending time
+  to one movie frame. When the worker is slower than the requested frame rate, playback therefore
+  runs at its sustainable rate instead of building an unbounded stale-time backlog. Runtime
+  pacing pins cover saturation, ordinary accumulation, and zero speed. A post-change live Debug
+  GUI trace recorded 609 tick dispatches with zero pending seconds after dispatch; that trace
+  build included input logging and measured 1.05–1.32 s ticks plus about 60 ms rendering, so it
+  is a backpressure check, not a Release speed claim. Release timing-only route profiles still
+  show roughly 101–130 ms for the entered-game ticks and 86–114 ms in timeline refresh; further
+  refresh optimization remains separate work. Evidence: `debug-tmp/alphabase56/duel-room-east-clicked-north.probe.txt`,
+  `nsr-room-east-clicked-north.worker.log`, `nsr-room-east-steady-profile.worker.log`,
+  `nsr-room-east-opcode-profile.worker.log`, and `debug-tmp/input-trace.log`. The final Release
+  runner/runtime-tests targets were rebuilt with diagnostics and timing off; its four non-runtime
+  CTest checks pass. Debug runtime-tests and CTest pass, and `tests/fixture_tests.py --runner both`
+  passes 163 fixtures × 2 engines with zero failures. Release scalar fixture tests were not run.

@@ -147,7 +147,11 @@ int main(int argc, char **argv) {
                   nsr::workerSimulationStepSeconds(.25, 12., 1.) == 1. / 12. &&
                   std::abs(nsr::workerSimulationStepSeconds(.25, 12., 10.) - 1. / 120.) <
                       1e-12 &&
-                  nsr::workerSimulationStepSeconds(2., 1., .5) == 2.,
+                  nsr::workerSimulationStepSeconds(2., 1., .5) == 2. &&
+                  nsr::workerCappedPendingTickSeconds(.04, .2, 20., 1.) == .05 &&
+                  std::abs(nsr::workerCappedPendingTickSeconds(.01, .01, 20., 1.) - .02) <
+                      1e-12 &&
+                  nsr::workerCappedPendingTickSeconds(.04, .2, 20., 0.) == 0.,
               "Worker frame-sized simulation pacing is invalid");
         check(nsr::playbackTimerIntervalMs(120., 1.) == 8 &&
                   nsr::playbackTimerIntervalMs(30., 1.) == 33 &&
