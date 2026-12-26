@@ -1206,19 +1206,19 @@ playheads and game state after the font change.
   pass. A diagnostics/scalars-off Release rebuild succeeded before the audio decoder follow-up;
   rerun it after that source change. Release runtime-tests previously passed 2,782 assertions; no
   Release fixture tests were run.
-  Follow-up on `first_div=76,313`: the split is NSR's nested `degrad` (sprite 12) frame-1 entry
-  versus Ruffle's parent `gentil` (sprite 306) frame-21 script. `move` (sprite 221) frame 17 sets
-  target `/scrver/scrhor/scene/gentil`, runs `GotoLabel("go")` (0x8C), then Gotos itself to frame 1;
-  `go` labels parent frame 21. The nested `perso` branch is placed after move frame 1, so the final
-  self-Goto rewinds it away. NSR's sim-61 queue pushes child destination order 3445 then parent
-  destination order 3446 (source sequence 2347, `move`) and drains the child first. The focused
-  `avm1-goto-child-call-parent-gotolabel-order-demo.swf` models the child `ActionCall(frame 1) +
-  GotoFrame(1)`, parent/sibling GotoLabels and move rewind. Ruffle expects `order=34`, skipping the
-  detached child's queued action; NSR currently returns 234. This is the first Ruffle-green/NSR-red
-  pin for the remaining split. Next: extend the detached-entry eligibility check through ancestors
-  so an ancestor rewind invalidates the queued child entry, preserving the preassigned-child
-  `order=32` control. Before promoting this pin, Debug runtime-tests passed 2,785 assertions and all
-  161 fixtures passed on both engines.
+  Follow-up: the `first_div=76,313` detached-child split is fixed by checking the full timeline
+  placement chain when a deferred frame entry drains. In the focused child-ActionCall/parent-
+  GotoLabel/move-rewind fixture, both engines now return `order=34` (the ancestor rewind invalidates
+  the child's stale frame action). The actual title route advances to `first_div=79,442`: NSR enters
+  `gentil.x0y1.neso` frame 1, while Ruffle runs `x0y1` frame 10's `Stop` then its GotoLabel to
+  `rotat/move`. At sim 61, NSR queued the `x0y1` destination at order 3515 and the fresh `neso`
+  placement at 3527, but drains the child first. `avm1-live-gotolabel-parent-before-fresh-child-
+  demo.swf` pins this as Ruffle `order=34` vs NSR `order=43`; the corresponding startup-only control
+  passes on both engines. Next: put a destination frame's action ahead of frame-1 entries freshly
+  bound by that destination without changing pre-existing child Goto order. The preassigned-child
+  `order=32` and detached-ancestor controls must remain green. Before adding this second red pin,
+  Debug runtime-tests passed 2,785 assertions, CTest passed 5/5, and 161 fixtures passed on both
+  engines.
 
 # 2026-12-25 (alphabase56 SWF ADPCM amplitude): `decodeSwfAdpcm` now uses Ruffle's 3-bit step-index
   adjustment table (`[-1, -1, 2, 4]`) instead of the smaller `[-1, -1, 1, 2]`. The reported SWF has

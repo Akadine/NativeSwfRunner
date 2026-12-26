@@ -5306,6 +5306,52 @@ firstdiv_call_root = (
              goto_queue_set_root('branchSeen', 0)) + tag(1))
 (out/'avm1-goto-child-call-parent-gotolabel-order-demo.swf').write_bytes(
     swf(movie(firstdiv_call_root, frames=1), version=4))
+# A parent GotoLabel binds a fresh child in its destination frame. Ruffle queues
+# the destination script before the newly placed child's first-frame action.
+# This is distinct from pre-existing child Goto destinations, which may precede
+# their parent entry in the shared player queue.
+goto_parent_fresh_child = swf_builder.addDefineSprite(
+    943, 1,
+    doAction(append_root_order_digit(4)) + tag(1) + tag(0))
+goto_parent_fresh_parent = swf_builder.addDefineSprite(
+    944, 2,
+    doAction(bytes([0x07, 0])) + tag(1) +
+    swf_builder.addPlaceObject2(1, 943, name='fresh') + tag(43, b'go\0') +
+    doAction(append_root_order_digit(3)) + tag(1) + tag(0))
+goto_parent_fresh_root = (
+    goto_parent_fresh_child + goto_parent_fresh_parent +
+    swf_builder.addPlaceObject2(1, 944, name='gentil') +
+    doAction(goto_queue_set_root('order', 0) +
+             avm1_long_action(0x8b, b'/gentil\0') +
+             avm1_long_action(0x8c, b'go\0') +
+             avm1_long_action(0x8b, b'/\0')) + tag(1))
+(out/'avm1-goto-parent-before-fresh-child-entry-demo.swf').write_bytes(
+    swf(movie(goto_parent_fresh_root, frames=1), version=4))
+# A frame-17 sibling action GotoLabels a parent from a live player pass. The
+# parent's destination frame appends 3 and places a fresh child whose frame-1
+# entry appends 4; the destination action must stay ahead of that new entry.
+goto_live_parent_child = swf_builder.addDefineSprite(
+    945, 1,
+    doAction(append_root_order_digit(4)) + tag(1) + tag(0))
+goto_live_parent = swf_builder.addDefineSprite(
+    946, 21,
+    doAction(avm1_long_action(0x81, u16(19)) + bytes([0x07, 0])) + tag(1) +
+    (tag(1) * 19) +
+    swf_builder.addPlaceObject2(1, 945, name='fresh') + tag(43, b'go\0') +
+    doAction(append_root_order_digit(3)) + tag(1) + tag(0))
+goto_live_move = swf_builder.addDefineSprite(
+    947, 17,
+    (tag(1) * 16) +
+    doAction(avm1_long_action(0x8b, b'/gentil\0') +
+             avm1_long_action(0x8c, b'go\0') +
+             avm1_long_action(0x8b, b'\0')) + tag(1) + tag(0))
+goto_live_root = (
+    goto_live_parent_child + goto_live_parent + goto_live_move +
+    swf_builder.addPlaceObject2(1, 946, name='gentil') +
+    swf_builder.addPlaceObject2(2, 947, name='move') +
+    doAction(goto_queue_set_root('order', 0)) + tag(1))
+(out/'avm1-live-gotolabel-parent-before-fresh-child-demo.swf').write_bytes(
+    swf(movie(goto_live_root, frames=1), version=4))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets
