@@ -1206,14 +1206,20 @@ playheads and game state after the font change.
   pass. A diagnostics/scalars-off Release rebuild succeeded before the audio decoder follow-up;
   rerun it after that source change. Release runtime-tests previously passed 2,782 assertions; no
   Release fixture tests were run.
-  Follow-up on `first_div=76,313`: the SWF walk shows `gentil` (sprite 306) frame 6 contains a
-  `GotoFrame(5)`, while nested `degrad` (sprite 12) seeks from frame 2 to frame 1. NSR pushes the
-  child destination first (order 5081) and another parent destination later (order 5100); Ruffle
-  enters the parent frame-5 action first. Its worker also queues/pops `move` frame 17 before that
-  action, and the NSR `sourceAction=gentil` field may reflect a preceding `SetTarget`, so the exact
-  caller is still unresolved. A deep parent/child backward-Goto fixture ran child-first on Ruffle
-  and was discarded as a regression pin. The direct preassigned-child `order=32` control remains
-  green. Do not change the queue rule until the title's source-entry timing is reproduced.
+  Follow-up on `first_div=76,313`: the split is NSR's nested `degrad` (sprite 12) frame-1 entry
+  versus Ruffle's parent `gentil` (sprite 306) frame-21 script. `move` (sprite 221) frame 17 sets
+  target `/scrver/scrhor/scene/gentil` and executes `GotoLabel("go")` (0x8C); `go` labels frame 21.
+  This is distinct from `gentil` frame 6's later `GotoFrame(5)`. NSR's sim-61 queue pushes the
+  child destination at order 3445 and the parent destination at order 3446 (source sequence 2347,
+  `move`), then drains the child first. Ruffle's worker trace shows the frame-17 GotoLabel and the
+  parent frame-21 script before the queued child destination; later queue-pop order alone does not
+  explain the inline entry. The generated `avm1-goto-child-call-parent-gotolabel-order-demo.swf`
+  matches the high-level child `ActionCall(frame 1) + GotoFrame(1)` and parent GotoLabel shape but
+  returns 32 on both engines, so it is a control, not a reproducer. Next: isolate the reentrant
+  GotoLabel/frame-script boundary with the title's frame-21 behavior and a Ruffle-green/NSR-red
+  fixture before changing ordering. The current Debug runtime-tests pass 2,785 assertions; all
+  161 generated root fixtures pass on both engines. Keep the preassigned-child `order=32` control
+  green.
 
 # 2026-12-25 (alphabase56 SWF ADPCM amplitude): `decodeSwfAdpcm` now uses Ruffle's 3-bit step-index
   adjustment table (`[-1, -1, 2, 4]`) instead of the smaller `[-1, -1, 1, 2]`. The reported SWF has

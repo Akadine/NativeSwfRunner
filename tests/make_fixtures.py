@@ -5233,6 +5233,61 @@ preassigned_pass_root = (
     tag(1) + tag(1))
 (out/'avm1-goto-preassigned-child-player-pass-order-demo.swf').write_bytes(
     swf(movie(preassigned_pass_root, frames=2), version=3))
+# Focus the title's second entry: the child frame-2 script ActionCalls its own
+# frame-1 label, then Gotos frame 1; move frame 17 GotoLabels the parent's `go`.
+def firstdiv_call_child_actions(digit, seen_name, stop=False):
+    body = (append_root_order_digit(digit) +
+            goto_queue_set_root(seen_name, 1) +
+            (bytes([0x07]) if stop else b''))
+    return (avm1_push_string('/:capture') + bytes([0x1c]) +
+            avm1_push_s32(1) + bytes([0x0e]) +
+            avm1_push_string('/:{}'.format(seen_name)) + bytes([0x1c]) +
+            avm1_push_s32(0) + bytes([0x0e, 0x10, 0x12]) +
+            avm1_long_action(0x9d, struct.pack('<h', len(body))) +
+            body + bytes([0]))
+
+firstdiv_call_child = swf_builder.addDefineSprite(
+    935, 2,
+    doAction(firstdiv_call_child_actions(2, 'childSeen')) + tag(1) +
+    doAction(avm1_push_string('1') + avm1_long_action(0x9e, b'') +
+             avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) + tag(0))
+firstdiv_call_marche = swf_builder.addDefineSprite(
+    936, 2,
+    swf_builder.addPlaceObject2(1, 935, name='degrad') + tag(1) + tag(1) + tag(0))
+firstdiv_call_perso = swf_builder.addDefineSprite(
+    937, 2,
+    swf_builder.addPlaceObject2(1, 936, name='marche') + tag(1) + tag(1) + tag(0))
+firstdiv_call_move = swf_builder.addDefineSprite(
+    938, 17,
+    swf_builder.addPlaceObject2(1, 937, name='perso') + (tag(1) * 15) +
+    doAction(goto_queue_set_root('order', 0) +
+             goto_queue_set_root('childSeen', 0) +
+             goto_queue_set_root('parentSeen', 0) +
+             avm1_push_string('/:capture') + avm1_push_s32(1) + bytes([0x1d]) +
+             avm1_long_action(0x8b, b'/gentil\0') +
+             avm1_long_action(0x8c, b'go\0') + bytes([0x06]) +
+             avm1_long_action(0x8b, b'\0') +
+             avm1_long_action(0x81, u16(0))) + tag(1) + tag(0))
+firstdiv_call_rotat = swf_builder.addDefineSprite(
+    939, 2,
+    swf_builder.addPlaceObject2(1, 938, name='move') + tag(1) + tag(1) + tag(0))
+firstdiv_call_x0y0 = swf_builder.addDefineSprite(
+    940, 2,
+    swf_builder.addPlaceObject2(1, 939, name='rotat') + tag(1) + tag(1) + tag(0))
+firstdiv_call_parent = swf_builder.addDefineSprite(
+    941, 21,
+    swf_builder.addPlaceObject2(1, 940, name='x0y0') +
+    doAction(avm1_long_action(0x81, u16(19)) + bytes([0x06])) + tag(1) +
+    (tag(1) * 19) + tag(43, b'go\0') +
+    doAction(firstdiv_call_child_actions(3, 'parentSeen', stop=True)) + tag(1) + tag(0))
+firstdiv_call_root = (
+    firstdiv_call_child + firstdiv_call_marche + firstdiv_call_perso +
+    firstdiv_call_move + firstdiv_call_rotat + firstdiv_call_x0y0 +
+    firstdiv_call_parent + swf_builder.addPlaceObject2(1, 941, name='gentil') +
+    doAction(goto_queue_set_root('order', 0) + goto_queue_set_root('capture', 0) +
+             goto_queue_set_root('childSeen', 0) + goto_queue_set_root('parentSeen', 0)) + tag(1))
+(out/'avm1-goto-child-call-parent-gotolabel-order-demo.swf').write_bytes(
+    swf(movie(firstdiv_call_root, frames=1), version=4))
 # Mixed startup order must interleave child frame-1 entries with root DoAction
 # tags, rather than running all clips before or after the root. Adobe Player 32
 # traces `before`, `root`, `after`: the first child sets phase=1, the root sets
