@@ -24,6 +24,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <unordered_map>
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
@@ -493,8 +494,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // `alcohol&ammo.swf` places depth 44 before depth 42 and the reference answers those
     // unnamed buttons as `instance1`/`instance2` in that tag order. Sorting only this naming
     // walk keeps the display list and frame-script order pinned to depth/sequence semantics.
-    const auto authoredPlacementDepths = [](const Frame &placements) {
-        QVector<QPair<uint64_t, uint16_t>> ordered;
+    // Sprite instances share immutable authored frames. Cache each frame's tag-order
+    // sort for this refresh instead of sorting it again for every instance. Keep the
+    // cache local so its Frame pointers cannot outlive this Movie's parsed timelines.
+    std::unordered_map<const Frame *, QVector<QPair<uint64_t, uint16_t>>>
+        authoredPlacementDepthCache;
+    const auto authoredPlacementDepths = [&authoredPlacementDepthCache](
+                                             const Frame &placements)
+        -> const QVector<QPair<uint64_t, uint16_t>> & {
+        const auto [cached, inserted] = authoredPlacementDepthCache.try_emplace(&placements);
+        if (!inserted)
+            return cached->second;
+        auto &ordered = cached->second;
         ordered.reserve(placements.size());
         for (auto it = placements.cbegin(); it != placements.cend(); ++it)
             ordered.push_back(qMakePair(it.value().authoredOrder, it.key()));
@@ -693,6 +704,30 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         button->set("__timelineButtonNamingState", double(state));
     };
     std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> assignInstantiationSequences;
+    struct SequenceAssignmentStamp {
+        const Timeline *timeline = nullptr;
+        uint64_t localTick = 0;
+        size_t frameIndex = 0;
+        uint64_t childRevision = 0;
+        uint64_t placementRevision = 0;
+        uint64_t placementBirth = 0;
+        bool placed = false;
+        bool sequencePreassigned = false;
+    };
+    // The root sequence pass recursively visits the whole active timeline before
+    // refresh descends into each clip. Reuse that result for the later nested
+    // visits in this refresh, but keep the memo local and include placement-lifetime
+    // revisions so a same-frame remove/re-place cannot reuse stale sequence work.
+    QHash<const AvmObject *, SequenceAssignmentStamp> sequenceAssignmentCache;
+    QHash<const AvmObject *, uint64_t> sequenceAssignmentRevisions;
+    const auto invalidateSequenceAssignment = [&sequenceAssignmentCache,
+                                                &sequenceAssignmentRevisions](
+        const AvmObjectPtr &parent, const AvmObjectPtr &child) {
+        if (parent && sequenceAssignmentCache.contains(parent.get()))
+            ++sequenceAssignmentRevisions[parent.get()];
+        if (child && sequenceAssignmentCache.contains(child.get()))
+            ++sequenceAssignmentRevisions[child.get()];
+    };
     assignInstantiationSequences = [&](const AvmObjectPtr &instance, uint64_t localTick,
                                        unsigned depth) {
         if (!instance || depth > 32)
@@ -712,17 +747,46 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                     : avmString(instance->get("__timelineInstanceKey"));
         if (parentPath.isEmpty())
             return;
-        const auto &placements = timeline->frames[frameIndex(*timeline, localTick, owner == 0)];
+        const auto instanceFrameIndex = frameIndex(*timeline, localTick, owner == 0);
+        const auto makeSequenceAssignmentStamp = [&] {
+            return SequenceAssignmentStamp{
+                timeline,
+                localTick,
+                instanceFrameIndex,
+                instance->childListRevision(),
+                sequenceAssignmentRevisions.value(instance.get()),
+                uint64_t(std::max(0., avmNumber(instance->get(
+                    "__timelinePlacementBirth")))),
+                avmTruthy(instance->get("__timelinePlaced")),
+                avmTruthy(instance->get("__avm1ClipExecutionSequencePreassigned"))};
+        };
+        const auto stamp = makeSequenceAssignmentStamp();
+        const auto cached = sequenceAssignmentCache.constFind(instance.get());
+        if (cached != sequenceAssignmentCache.cend() &&
+            cached->timeline == stamp.timeline &&
+            cached->localTick == stamp.localTick &&
+            cached->frameIndex == stamp.frameIndex &&
+            cached->childRevision == stamp.childRevision &&
+            cached->placementRevision == stamp.placementRevision &&
+            cached->placementBirth == stamp.placementBirth &&
+            cached->placed == stamp.placed &&
+            cached->sequencePreassigned == stamp.sequencePreassigned)
+            return;
+        const auto &placements = timeline->frames[instanceFrameIndex];
         for (const auto &ordered : authoredPlacementDepths(placements)) {
             const auto placementIt = placements.constFind(ordered.second);
             if (placementIt == placements.cend())
                 continue;
             const auto &placement = placementIt.value();
+            // Execution sequences belong only to placed MovieClips. Static
+            // shapes, buttons, and text have no child timeline to visit here.
+            if (!movie->sprites.contains(placement.id))
+                continue;
             const auto child = avm1TimelineInstances.value(
                 timelineInstanceKey(parentPath, ordered.second, placement));
             if (!child)
                 continue;
-            if (movie->sprites.contains(placement.id) && localTick >= placement.birth &&
+            if (localTick >= placement.birth &&
                 !avmTruthy(child->get("__timelinePlaced")) &&
                 !avmTruthy(child->get("__avm1ClipExecutionSequencePreassigned"))) {
                 child->set("__avm1ClipExecutionSequence",
@@ -735,6 +799,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                              0., avmNumber(child->get("currentFrame")) - 1.));
             assignInstantiationSequences(child, childTick, depth + 1);
         }
+        sequenceAssignmentCache.insert(instance.get(), makeSequenceAssignmentStamp());
     };
     std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> numberPlacedSubtree;
     numberPlacedSubtree = [&](const AvmObjectPtr &instance, uint64_t localTick, unsigned depth) {
@@ -988,6 +1053,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
                     const auto childKey = avmString(child->get("__timelineInstanceKey"));
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, childKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
@@ -995,6 +1061,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             avmString(child->get("__timelineInstanceKey")));
                     } else if (!keepGotoFoldedPlacement(child, parentTimeline,
                                                         parentFrameIndex, childKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
                     }
@@ -1249,12 +1316,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                            avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
                     } else if (!keepGotoFoldedPlacement(child, parentTimeline,
                                                         parentFrameIndex, wantedKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
                     }
@@ -1441,8 +1510,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         unplaceTimelineSubtree(child);
                         resetRemovedTimelineInstanceNames(child);
                     }
-                    if (!wasPlaced)
+                    if (!wasPlaced) {
+                        invalidateSequenceAssignment(parent, child);
                         resetFreshTimelineScriptOverrides(child);
+                    }
                     child->set("__timelineInstanceKey", instanceKey);
                     // The bounds chain needs the placement's RAW 16.16 matrix
                     // (the file's Fixed16 fields), not the decomposed x/y/scale/
@@ -1930,12 +2001,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // its parent left the stage (leo56's `b` removed at instance1 frame 40 left
                     // `b#1.@1` reporting for hundreds of ticks).
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
                     } else if (!keepGotoFoldedPlacement(child, parentTimeline,
                                                         parentFrameIndex, wantedKey)) {
+                        invalidateSequenceAssignment(parent, child);
                         queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
                     }

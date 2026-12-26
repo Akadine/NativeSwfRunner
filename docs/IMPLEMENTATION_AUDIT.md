@@ -1228,3 +1228,24 @@ playheads and game state after the font change.
   cadence check; the SWF contains 160 stream headers but no `SoundStreamBlock` tags. Release
   `runtime-tests` and `native-swf-runner` were rebuilt in `build/` with diagnostics/scalars off;
   Release runtime-tests pass 2,783 assertions. No Release fixture tests were run.
+
+# 2026-12-26 (alphabase56 room-transition timeline traversal): `refreshBoundTimeline` now caches
+  each immutable frame's authored placement order for the duration of a refresh. Its sequence
+  prewalk also memoizes repeated nested visits by timeline/frame, exact local tick, child-list
+  revision, and placement lifetime; authored unplacements and fresh placements invalidate the
+  relevant parent/child stamps. Static non-sprite placements are skipped because they cannot
+  own a timeline. The final Release timing-only profile reduced Play→game from 281.8 to 259.3 ms
+  (4,713 AVM1 actions) and the next-room tick from 290.8 to 258.8 ms (4,696 actions). The full
+  refresh fell 210.3→179.6 ms and sequence assignment 35.3→9.1 ms; the subtree refresh remained
+  about 51.9 ms. A separate 25-shot route sampled a post-transition render at 46.2 ms. The
+  unprofiled route was 14.42 s after the change versus the earlier 14.48 s baseline, so the
+  per-tick profile is the clearer comparison. The exact SPACE duel still matches 130,633 raw and
+  126,478 normalized AVM1 records with `first_div=None`; its remaining scalar diff is the existing
+  root entry count/playing pass and small twip-precision family. Debug validation: 2,789 runtime
+  assertions, CTest 5/5, and 163 fixtures × 2 engines. Release validation: 2,789 runtime
+  assertions and CTest 5/5 with diagnostics/timing off; no Release fixture tests. Evidence:
+  `debug-tmp/alphabase56/nsr-room-move-frame-profile-sequencecache-filter-release.worker.log`,
+  `duel-space-after-demo-final-debug-keepgoing.probe.txt`, and
+  `duel-room-move-frame-final-release.probe.txt`. A live capture is still needed to determine
+  whether the user's roughly half-second entry hitch includes GUI scheduling beyond the profiled
+  simulation/render costs.
