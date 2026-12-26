@@ -38,7 +38,7 @@ constexpr std::array<int, 89> kAdpcmSteps = {
     7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,
     24623,27086,29794,32767};
 constexpr std::array<int, 16> kAdpcmIndex2 = {-1,2,-1,2,0,0,0,0,0,0,0,0,0,0,0,0};
-constexpr std::array<int, 16> kAdpcmIndex3 = {-1,-1,1,2,-1,-1,1,2,0,0,0,0,0,0,0,0};
+constexpr std::array<int, 16> kAdpcmIndex3 = {-1,-1,2,4,0,0,0,0,0,0,0,0,0,0,0,0};
 constexpr std::array<int, 16> kAdpcmIndex4 = {-1,-1,-1,-1,2,4,6,8,0,0,0,0,0,0,0,0};
 constexpr std::array<int, 16> kAdpcmIndex5 = {-1,-1,-1,-1,-1,-1,-1,-1,1,2,4,6,8,10,13,16};
 } // namespace

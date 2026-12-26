@@ -1203,5 +1203,19 @@ playheads and game state after the font change.
   child entry. `avm1-goto-preassigned-child-player-pass-order-demo.swf` is a direct self-Goto control
   and passes at Ruffle's `order=32` on both engines. SwfWalker validates its FWS v3 framing, two
   root/sprite frames, and complete tag stream. CTest 5/5 and the full 160-fixture dual-engine sweep
-  pass. The final diagnostics/scalars-off Release rebuild succeeded, and Release runtime-tests pass
-  2,782 assertions; no Release fixture tests were run. Commit is pending.
+  pass. A diagnostics/scalars-off Release rebuild succeeded before the audio decoder follow-up;
+  rerun it after that source change. Release runtime-tests previously passed 2,782 assertions; no
+  Release fixture tests were run.
+
+# 2026-12-25 (alphabase56 SWF ADPCM amplitude): `decodeSwfAdpcm` now uses Ruffle's 3-bit step-index
+  adjustment table (`[-1, -1, 2, 4]`) instead of the smaller `[-1, -1, 1, 2]`. The reported SWF has
+  13 mono 11.025 kHz `DefineSound` assets, all using 3-bit ADPCM; the mistake therefore attenuated
+  the title's event sounds despite the shared output mixer being normal in other games. For
+  `asset188`, replaying the payload with Ruffle's table raises the decoded RMS from about 93 to
+  4,547 and peak from 714 to 32,768 (the independent FFmpeg decode agrees after its leading
+  predictor sample). A generated 3-bit runtime pin checks the exact predictor sequence 8, 19, 32,
+  48. Debug runtime-tests pass 2,783 assertions, CTest 5/5, and the dual-engine fixture suite passes
+  160 × 2 with zero failures. The reported rhythmic cutouts during lag remain open for a live
+  cadence check; the SWF contains 160 stream headers but no `SoundStreamBlock` tags. Release
+  `runtime-tests` and `native-swf-runner` were rebuilt in `build/` with diagnostics/scalars off;
+  Release runtime-tests pass 2,783 assertions. No Release fixture tests were run.

@@ -710,6 +710,21 @@ int main(int argc, char **argv) {
                                                         (1u << (7 - bitPosition % 8)));
                     }
                 };
+                // Ruffle's three-bit ADPCM index table is [-1, -1, 2, 4].
+                // Repeated magnitude-2 codes from step index zero should
+                // therefore grow the predictor by 8, 11, 13, then 16.
+                writeBits(1, 2); // 3-bit code width
+                writeBits(0, 16); // initial predictor
+                writeBits(0, 6); // initial step index
+                for (int i = 0; i < 4; ++i)
+                    writeBits(2, 3);
+                adpcm.samples = 4;
+                adpcm.data = blockData;
+                check(nsr::decodeSwfAdpcm(adpcm) == QByteArray::fromHex("0800130020003000"),
+                      "Three-bit SWF ADPCM step-index updates diverged from Ruffle");
+
+                blockData.clear();
+                bitPosition = 0;
                 writeBits(0, 2); // 2-bit code width
                 writeBits(0, 16); // first block predictor
                 writeBits(0, 6); // first block step index
