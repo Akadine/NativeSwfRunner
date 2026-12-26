@@ -4,8 +4,8 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
-#include "session_helpers.h"
+#include "avm_session.h"
+#include "avm_session_helpers.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <algorithm>
@@ -78,7 +78,7 @@ double avm1FocusRectFlag(const AvmValue &value) {
 } // namespace
 
 
-VmExecutionResult Session::executeAvm1VmInstruction(
+VmExecutionResult AvmSession::executeAvm1VmInstruction(
     const VmInstruction &instruction, const ActionRecord &record,
     const QByteArray &payload, uint8_t opcode, uint32_t currentOffset,
     const AvmObjectPtr &baseExecutionTarget,
@@ -149,7 +149,7 @@ VmExecutionResult Session::executeAvm1VmInstruction(
 
 }
 
-bool Session::executeAvm1VmRuntimeOperation(
+bool AvmSession::executeAvm1VmRuntimeOperation(
     const VmInstruction &instruction, const QByteArray &payload,
     uint32_t currentOffset, const AvmObjectPtr &baseExecutionTarget,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
@@ -237,7 +237,7 @@ bool Session::executeAvm1VmRuntimeOperation(
     }
 }
 
-bool Session::executeAvm1VmVariableOperation(
+bool AvmSession::executeAvm1VmVariableOperation(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset) {
     const auto storeVariable = [this](const QString &name,
@@ -277,7 +277,7 @@ bool Session::executeAvm1VmVariableOperation(
     }
 }
 
-bool Session::executeAvm1VmObjectOperation(
+bool AvmSession::executeAvm1VmObjectOperation(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset) {
     const auto resolveTarget = [this, &instruction](
@@ -352,8 +352,8 @@ bool Session::executeAvm1VmObjectOperation(
 }
 
 
-Session *Session::findLoadedAvm1LevelSession(int levelId) {
-    Session *host = this;
+AvmSession *AvmSession::findLoadedAvm1LevelSession(int levelId) {
+    AvmSession *host = this;
     while (host->avm1ParentSession)
         host = host->avm1ParentSession;
     if (levelId == 0)
@@ -364,14 +364,35 @@ Session *Session::findLoadedAvm1LevelSession(int levelId) {
                : nullptr;
 }
 
-Session *Session::findAvm1TargetSession(const AvmObjectPtr &object) {
+AvmSession *AvmSession::findAvm1TargetSession(const AvmObjectPtr &object) {
     if (!object)
         return nullptr;
-    Session *host = this;
+    // In the common single-level player, normal timeline instances already carry
+    // their authoritative instance key. Resolve that key through the reverse map
+    // instead of scanning every live timeline object for each Play/Goto/Stop.
+    // Keep the full search for loaded-level trees, detached objects, and special
+    // AVM1 button-state clips so their existing ownership behavior is unchanged.
+    if (!avm1ParentSession && avm1LoadedLevels.isEmpty()) {
+        if (object == avm1Root) {
+            if (metrics.enabled)
+                ++metrics.targetSessionFastPathHits;
+            return this;
+        }
+        const auto keyValue = object->get(QStringLiteral("__timelineInstanceKey"));
+        if (const auto key = std::get_if<QString>(&keyValue);
+            key && !key->isEmpty() && avm1TimelineInstances.value(*key) == object) {
+            if (metrics.enabled)
+                ++metrics.targetSessionFastPathHits;
+            return this;
+        }
+    }
+    if (metrics.enabled)
+        ++metrics.targetSessionFallbackSearches;
+    AvmSession *host = this;
     while (host->avm1ParentSession)
         host = host->avm1ParentSession;
-    QSet<Session *> visited;
-    std::function<Session *(Session *)> find = [&](Session *candidate) -> Session * {
+    QSet<AvmSession *> visited;
+    std::function<AvmSession *(AvmSession *)> find = [&](AvmSession *candidate) -> AvmSession * {
         if (!candidate || visited.contains(candidate))
             return nullptr;
         visited.insert(candidate);
@@ -397,7 +418,7 @@ Session *Session::findAvm1TargetSession(const AvmObjectPtr &object) {
     return find(host);
 }
 
-AvmObjectPtr Session::currentAvm1Target() {
+AvmObjectPtr AvmSession::currentAvm1Target() {
     static const QRegularExpression levelPath(
         QStringLiteral("^_level([0-9]+)$"),
         QRegularExpression::CaseInsensitiveOption);
@@ -412,7 +433,7 @@ AvmObjectPtr Session::currentAvm1Target() {
     return avm1ExecutionTarget;
 }
 
-QPair<AvmObjectPtr, QString> Session::resolveAvm1PathVariable(
+QPair<AvmObjectPtr, QString> AvmSession::resolveAvm1PathVariable(
     const QString &name) {
     // SWF 5 introduces dot-qualified variables alongside the original
     // colon syntax. SWF 4 keeps dots as literal variable-name characters.
@@ -435,7 +456,7 @@ QPair<AvmObjectPtr, QString> Session::resolveAvm1PathVariable(
                   : QPair<AvmObjectPtr, QString>{};
 }
 
-QPair<Session *, QString> Session::resolveAvm1RootVariable(
+QPair<AvmSession *, QString> AvmSession::resolveAvm1RootVariable(
     const QString &name) {
     if (name.startsWith(QStringLiteral("/:")))
         return {this, name.mid(2)};
@@ -446,7 +467,7 @@ QPair<Session *, QString> Session::resolveAvm1RootVariable(
     return {nullptr, {}};
 }
 
-void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
+void AvmSession::storeAvm1Variable(const QString &name, const AvmValue &value) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const auto avm1RootScope = avm1TargetClipSession && avm1ParentSession
                                    ? avm1ParentSession->avm1Root
@@ -518,7 +539,7 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     }
 }
 
-AvmValue Session::readAvm1Variable(const QString &name) {
+AvmValue AvmSession::readAvm1Variable(const QString &name) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const bool legacyPaths = movie && movie->swf.version < 5 && avm1LocalScopes.empty();
     const auto avm1RootScope = avm1TargetClipSession && avm1ParentSession
@@ -611,7 +632,7 @@ AvmValue Session::readAvm1Variable(const QString &name) {
                              AvmValue(std::monostate{}));
 }
 
-void Session::setAvm1ActionTarget(const AvmValue &target,
+void AvmSession::setAvm1ActionTarget(const AvmValue &target,
                                   const AvmObjectPtr &baseExecutionTarget) {
     const auto targetString = [this](const AvmValue &value) {
         return avm1vm::avm1String(value);
@@ -688,7 +709,7 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
     }
 }
 
-AvmValue Session::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) {
+AvmValue AvmSession::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) {
     static const QStringList properties = {
         QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
         QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
@@ -720,7 +741,7 @@ AvmValue avm1DisplayMember(const AvmObjectPtr &object, const QString &name,
 
 } // namespace
 
-AvmValue Session::getAvm1DisplayTransformProperty(
+AvmValue AvmSession::getAvm1DisplayTransformProperty(
     const AvmObjectPtr &object, int index) {
     // The script sees its own placement in parent space. The rendered
     // coordinates on a bound instance may include the entire ancestor chain.
@@ -743,7 +764,7 @@ AvmValue Session::getAvm1DisplayTransformProperty(
     }
 }
 
-AvmValue Session::getAvm1DisplayDimensionProperty(
+AvmValue AvmSession::getAvm1DisplayDimensionProperty(
     const AvmObjectPtr &object, int index) {
     QRectF bounds;
     if (movie && object->contains("__timelineOwner")) {
@@ -783,7 +804,7 @@ AvmValue Session::getAvm1DisplayDimensionProperty(
         0.);
 }
 
-AvmValue Session::getAvm1DisplayTimelineProperty(
+AvmValue AvmSession::getAvm1DisplayTimelineProperty(
     const AvmObjectPtr &object, int index) {
     const auto rootTarget = object == avm1Root;
     switch (index) {
@@ -817,7 +838,7 @@ AvmValue Session::getAvm1DisplayTimelineProperty(
     }
 }
 
-AvmValue Session::getAvm1DisplayMetadataProperty(
+AvmValue AvmSession::getAvm1DisplayMetadataProperty(
     const AvmObjectPtr &object, int index) {
     switch (index) {
     case 6:
@@ -941,7 +962,7 @@ QString applyAvm1DisplayPropertyValue(
 } // namespace
 
 /** @brief A missing explicit mode executes the operandless ToggleQuality action. */
-void Session::changeAvm1StageQuality(std::optional<StageQuality::Mode> requested) {
+void AvmSession::changeAvm1StageQuality(std::optional<StageQuality::Mode> requested) {
     if (!movie)
         return;
     auto &quality = *movie->stageQuality;
@@ -957,7 +978,7 @@ void Session::changeAvm1StageQuality(std::optional<StageQuality::Mode> requested
 }
 
 /** @brief Coerce the numeric _highquality and named _quality stage properties. */
-void Session::setAvm1QualityProperty(int index, const AvmValue &value) {
+void AvmSession::setAvm1QualityProperty(int index, const AvmValue &value) {
     if (index == 19) {
         if (const auto requested = StageQuality::parse(avmString(value)))
             changeAvm1StageQuality(requested);
@@ -972,7 +993,7 @@ void Session::setAvm1QualityProperty(int index, const AvmValue &value) {
                                : number == 0. ? StageQuality::Low : StageQuality::High);
 }
 
-void Session::setAvm1DisplayProperty(
+void AvmSession::setAvm1DisplayProperty(
     const AvmValue &target, const AvmValue &indexValue,
     const AvmValue &value, const AvmObjectPtr &object,
     double propertyIndex) {
@@ -1076,7 +1097,7 @@ void Session::setAvm1DisplayProperty(
     }
 }
 
-AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name) {
+AvmValue AvmSession::getAvm1Member(const AvmObjectPtr &object, const QString &name) {
     if (!object)
         return std::monostate{};
     if (const auto index = avm1DisplayIndex(object, name); index >= 0)
@@ -1116,7 +1137,7 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name)
     return std::monostate{};
 }
 
-void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
+void AvmSession::setAvm1Member(const AvmObjectPtr &object, const QString &name,
                             const AvmValue &value) {
     if (!object)
         return;
@@ -1128,7 +1149,7 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
         avm1RootVariableNames.insert(key);
 }
 
-std::shared_ptr<const Avm1Program> Session::resolveAvm1ActionProgram(
+std::shared_ptr<const Avm1Program> AvmSession::resolveAvm1ActionProgram(
     const QByteArray &source, uint8_t version) {
     if (movie)
         return movie->avm1Program(source, version);
@@ -1139,7 +1160,7 @@ std::shared_ptr<const Avm1Program> Session::resolveAvm1ActionProgram(
     return program;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1HostFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
     const std::function<bool(const ActionRecord &)> &branch) {
@@ -1185,7 +1206,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup
     }
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1GetUrlFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1GetUrlFallback(
     const ActionRecord &record, const QByteArray &payload) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     const auto urlEnd = payload.indexOf('\0');
@@ -1234,7 +1255,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1GetUrlFallback(
     return Avm1ActionGroupResult::Continue;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1WaitForFrameFallbackGroup(
     uint8_t opcode, const QByteArray &payload, const QVector<ActionRecord> &records,
     qsizetype &index) {
     using avm1_action_helpers::Avm1ActionGroupResult;
@@ -1267,7 +1288,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
     }
 }
 
-void Session::recordAvm1WaitForFrameObservation(
+void AvmSession::recordAvm1WaitForFrameObservation(
     uint16_t expressionIndex, uint16_t skippedCount) {
     const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
     const auto loadedFrames = avm1RootFramesLoaded();
@@ -1281,7 +1302,7 @@ void Session::recordAvm1WaitForFrameObservation(
     avm1WaitSkipped = referenceSatisfied ? 0 : skippedCount;
 }
 
-bool Session::executeAvm1DisplayPropertyRuntimeGroup(
+bool AvmSession::executeAvm1DisplayPropertyRuntimeGroup(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
@@ -1326,7 +1347,7 @@ bool Session::executeAvm1DisplayPropertyRuntimeGroup(
 
 }
 
-bool Session::executeAvm1VariableRuntimeGroup(
+bool AvmSession::executeAvm1VariableRuntimeGroup(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset,
     const std::function<AvmValue(const QString &)> &readVariable,
@@ -1373,7 +1394,7 @@ bool Session::executeAvm1VariableRuntimeGroup(
         });
 }
 
-bool Session::executeAvm1VariableDefinitionRuntimeGroup(
+bool AvmSession::executeAvm1VariableDefinitionRuntimeGroup(
     const VmInstruction &instruction, const std::function<AvmValue()> &pop,
     const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
@@ -1410,7 +1431,7 @@ bool Session::executeAvm1VariableDefinitionRuntimeGroup(
         });
 }
 
-bool Session::executeAvm1EnumerationRuntimeGroup(
+bool AvmSession::executeAvm1EnumerationRuntimeGroup(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
     const std::function<AvmValue(const QString &)> &readVariable) {
@@ -1420,7 +1441,7 @@ bool Session::executeAvm1EnumerationRuntimeGroup(
         [&](AvmValue value) { pushAvm1Enumeration(stack, value, instruction.sourceVersion); });
 }
 
-void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
+void AvmSession::pushAvm1Enumeration(std::vector<AvmValue> &stack,
                                   const AvmValue &value, uint8_t sourceVersion) const {
     // Ruffle's AVM1 reader uses undefined as the for-in end sentinel;
     // Adobe's SWF v10 text instead describes a null sentinel.
@@ -1492,7 +1513,7 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
         stack.emplace_back(*it);
 }
 
-bool Session::executeAvm1MemberRuntimeGroup(
+bool AvmSession::executeAvm1MemberRuntimeGroup(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset,
     const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
@@ -1533,7 +1554,7 @@ bool Session::executeAvm1MemberRuntimeGroup(
         });
 }
 
-bool Session::executeAvm1OfflineRequestRuntimeGroup(
+bool AvmSession::executeAvm1OfflineRequestRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {
     if (instruction.source != VmSource::Avm1 || payload.size() != 1)
@@ -1611,7 +1632,7 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
         });
 }
 
-bool Session::executeAvm1WaitForFrameRuntimeGroup(
+bool AvmSession::executeAvm1WaitForFrameRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {
     if (instruction.source != VmSource::Avm1 ||

@@ -24,16 +24,16 @@ c941d41 Record that no unplace path fires and reframe the rung to binding the pa
 ## Source changes (the only two files with code, verified by `git diff --stat 74f9aa8 HEAD`)
 
 ```
- src/session_playhead.cpp | 39 ++++++++++++++++++++++++++++++++++++++++
+ src/avm_session_playhead.cpp | 39 ++++++++++++++++++++++++++++++++++++++++
  tests/make_fixtures.py   | 48 ++++++++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 87 insertions(+)
 ```
 
-### 1. `src/session_playhead.cpp` — env-gated placement digest (diagnostic only)
+### 1. `src/avm_session_playhead.cpp` — env-gated placement digest (diagnostic only)
 
 Commit `e903535` (`chore(session): trace loaded-level placement counts per credit visit`), extended by
 `6bc476c` with the session id and refresh state. It is one block inserted inside the loaded-level loop of
-`Session::advance(double seconds)` in `src/session_playhead.cpp`, immediately after the block that sets
+`AvmSession::advance(double seconds)` in `src/avm_session_playhead.cpp`, immediately after the block that sets
 the level object's `framesLoaded`/`_framesloaded` and immediately before the per-advance flush comment.
 
 Anchor (end of the inserted block, keep as the re-implementation target):
@@ -84,9 +84,9 @@ per rabbitkiller duel run, the key line being
 
 Reverted in this range (left in the tree, so do NOT re-apply): the `NSR_TRACE_UNPLACE_PATH` traces on the
 three `unplaceTimelineNode` guards and the three `timelineDepthRemovedOnFrame` removal branches of
-`Session::refreshBoundTimeline`, the `NSR_TRACE_INSTANTIATE` trace at `src/session.cpp:827`, the
+`AvmSession::refreshBoundTimeline`, the `NSR_TRACE_INSTANTIATE` trace at `src/avm_session.cpp:827`, the
 `diagnosticRefreshSessionID`/`diagnosticFoldFromFrame`/`diagnosticFoldOwnerID` globals, and the
-`placementBornBeforeFold` fold rule with its call-site folds at `src/session_playhead.cpp:957`/`:1013`/`:1044`
+`placementBornBeforeFold` fold rule with its call-site folds at `src/avm_session_playhead.cpp:957`/`:1013`/`:1044`
 and `src/session_avm1_actions.cpp:625`/`:647`. All measured neutral (`l2c` stayed 0, `first_div` 48,
 sweep 13 reds) and are recorded as RULED OUT in `TODO.txt`.
 
@@ -134,11 +134,11 @@ then `git merge -X ours -m "Merge the AVM1 action-dispatch refactor from the for
 `TODO.txt` keeps main's records (the fork's own TODO is complete and is ignored on this side per the fork's
 instructions). The merge-base is exactly the fork point `74f9aa8`, so the fork's 188 commits landed whole:
 `src/session_avm1_actions.cpp` 2,499 -> 549 lines with the new `src/session_avm1_actions_helpers.cpp` (4,060
-lines) and `src/session_avm1_actions_helpers.h` (124 lines), plus the fork's `src/session.h` (+312),
-`src/avm2.cpp`, `src/movie_avm1_lower.cpp`, `src/session.cpp`, `src/session_timeline.cpp`, `CMakeLists.txt`,
+lines) and `src/session_avm1_actions_helpers.h` (124 lines), plus the fork's `src/avm_session.h` (+312),
+`src/avm2.cpp`, `src/movie_avm1_lower.cpp`, `src/avm_session.cpp`, `src/avm_session_timeline.cpp`, `CMakeLists.txt`,
 `tests/emit_assertions.py`, `tests/fixture_tests.py`, `AGENTS.md` and `README_FOR_CLAUDE_CODE.md`. After the merge
 only the two main-side files differ from the fork branch (`git diff --name-only fork/refactor/avm1-action-dispatch
-HEAD -- src tests lib CMakeLists.txt` -> `src/session_playhead.cpp`, `tests/make_fixtures.py`), which is the
+HEAD -- src tests lib CMakeLists.txt` -> `src/avm_session_playhead.cpp`, `tests/make_fixtures.py`), which is the
 re-implementation this document describes: the placement digest (2 `NSR_TRACE_LEVEL_PLACEMENT` hits) and the
 park-place fixture pair (4 `park-place-level` hits) are back in the tree unchanged, so nothing from this side
 had to be re-typed.

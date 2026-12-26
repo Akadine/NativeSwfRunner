@@ -4,8 +4,8 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
-#include "session_helpers.h"
+#include "avm_session.h"
+#include "avm_session_helpers.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <algorithm>
@@ -72,7 +72,7 @@ void initializeAvm1DynamicCloneFrameAndDisplayState(
 
 } // namespace
 
-AvmObjectPtr Session::createAvm1DynamicClone(
+AvmObjectPtr AvmSession::createAvm1DynamicClone(
     const AvmObjectPtr &source, const AvmObjectPtr &parent,
     uint16_t character, const QString &instanceName, int32_t cloneDepth) {
     // CloneSprite inserts a new instance beside the source, copying
@@ -123,7 +123,7 @@ AvmObjectPtr Session::createAvm1DynamicClone(
     return clone;
 }
 
-void Session::insertAvm1DynamicCloneAtDepth(
+void AvmSession::insertAvm1DynamicCloneAtDepth(
     const AvmObjectPtr &parent, const AvmObjectPtr &clone,
     const QString &instanceName, int32_t cloneDepth) {
     QVector<AvmObjectPtr> replacedClones;
@@ -152,9 +152,9 @@ void Session::insertAvm1DynamicCloneAtDepth(
     parent->set(instanceName, clone);
 }
 
-void Session::queueAvm1DynamicCloneInitialFrameScript(
-    const AvmObjectPtr &clone, uint16_t character, Session *cloneOwner) {
-    Session *targetSession = cloneOwner ? cloneOwner : this;
+void AvmSession::queueAvm1DynamicCloneInitialFrameScript(
+    const AvmObjectPtr &clone, uint16_t character, AvmSession *cloneOwner) {
+    AvmSession *targetSession = cloneOwner ? cloneOwner : this;
     if (!targetSession->movie)
         return;
     if (const auto sprite = targetSession->movie->sprites.constFind(character);
@@ -166,7 +166,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
                        QString::number(avm1ActionSequenceId));
             clone->set(QStringLiteral("__timelineCloneEntryFrameSequence"),
                        double(simulationFrameSequence));
-            Session *queueSession = this;
+            AvmSession *queueSession = this;
             const bool levelPassAlreadyDeferred =
                 avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass;
             if (avm1ParentSession && !levelPassAlreadyDeferred)
@@ -179,7 +179,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
             deferred.frameIndex = 0;
             // A loaded level participates in the host player's action queue.
             // Keep CloneSprite's first-frame action there too: draining it in
-            // the level Session would let it overtake child entries already
+            // the level AvmSession would let it overtake child entries already
             // queued by the same player pass.
             deferred.afterPlayerPass = queueSession != this ||
                                        avm1DeferLoadedLevelFrameScriptsToHostPass;
@@ -197,7 +197,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
     }
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1CloneSpriteFallback(
     const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
@@ -244,7 +244,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
 
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1RemoveSpriteFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1RemoveSpriteFallback(
     const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
@@ -265,10 +265,10 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1RemoveSpriteFallb
 
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1TimelineControlFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1TimelineControlFallbackGroup(
     uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
     const std::function<AvmObjectPtr()> &currentTarget,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
     using avm1_action_helpers::Avm1ActionGroupResult;

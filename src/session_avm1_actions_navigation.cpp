@@ -4,8 +4,8 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
-#include "session_helpers.h"
+#include "avm_session.h"
+#include "avm_session_helpers.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <algorithm>
@@ -19,7 +19,7 @@
 
 namespace nsr {
 
-void Session::queueAvm1TimelineStreamStops(const AvmObjectPtr &target) {
+void AvmSession::queueAvm1TimelineStreamStops(const AvmObjectPtr &target) {
     if (!movie || !target)
         return;
     const QVector<uint16_t> *streamIds = nullptr;
@@ -45,8 +45,8 @@ void Session::queueAvm1TimelineStreamStops(const AvmObjectPtr &target) {
     }
 }
 
-bool Session::navigateAvm1LoadedLevel(
-    Session &loaded, int levelId, const QString &levelName,
+bool AvmSession::navigateAvm1LoadedLevel(
+    AvmSession &loaded, int levelId, const QString &levelName,
     const QString &targetPath, const AvmObjectPtr &target,
     const AvmValue &frameValue, bool play) {
     std::optional<uint64_t> destination;
@@ -96,8 +96,8 @@ bool Session::navigateAvm1LoadedLevel(
         loaded, levelId, levelName, target, *destination, play);
 }
 
-bool Session::enterAvm1LoadedLevelDestination(
-    Session &loaded, int levelId, const QString &levelName,
+bool AvmSession::enterAvm1LoadedLevelDestination(
+    AvmSession &loaded, int levelId, const QString &levelName,
     const AvmObjectPtr &target, uint64_t destination, bool play) {
     loaded.tick = destination;
     loaded.avm1Clock = loaded.tick;
@@ -169,8 +169,8 @@ bool Session::enterAvm1LoadedLevelDestination(
     return entered;
 }
 
-bool Session::navigateAvm1LoadedLevelAtCurrentFrame(
-    Session &loaded, const AvmObjectPtr &target, bool play) {
+bool AvmSession::navigateAvm1LoadedLevelAtCurrentFrame(
+    AvmSession &loaded, const AvmObjectPtr &target, bool play) {
     // A seek whose destination IS the level's stored tick is still a RESOLVED navigation:
     // the reference's goto path runs that frame's placement commands even when the playhead
     // does not move (`../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame`
@@ -190,7 +190,7 @@ bool Session::navigateAvm1LoadedLevelAtCurrentFrame(
     return true;
 }
 
-bool Session::navigateAvm1Child(
+bool AvmSession::navigateAvm1Child(
     const AvmObjectPtr &target, const AvmValue &frameValue, bool play,
     const AvmObjectPtr &baseExecutionTarget) {
 
@@ -237,7 +237,7 @@ bool Session::navigateAvm1Child(
                                baseExecutionTarget, targetPath);
 }
 
-void Session::reorderAvm1GotoBindEntries(
+void AvmSession::reorderAvm1GotoBindEntries(
     QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
     uint64_t destinationFrame, const AvmObjectPtr &target) {
     qsizetype destinationIndex = -1;
@@ -437,8 +437,8 @@ void Session::reorderAvm1GotoBindEntries(
         queue[destinationIndex + index] = reordered[index];
 }
 
-bool Session::navigateAvm1Sprite(
-    Session *targetSession, const AvmObjectPtr &target,
+bool AvmSession::navigateAvm1Sprite(
+    AvmSession *targetSession, const AvmObjectPtr &target,
     const AvmValue &frameValue, bool play,
     const AvmObjectPtr &baseExecutionTarget, const QString &targetPath) {
     const auto characterId = uint16_t(std::clamp(
@@ -484,8 +484,8 @@ bool Session::navigateAvm1Sprite(
         baseExecutionTarget, play, targetPath);
 }
 
-bool Session::enterAvm1SpriteDestination(
-    Session *targetSession, const Timeline &sprite,
+bool AvmSession::enterAvm1SpriteDestination(
+    AvmSession *targetSession, const Timeline &sprite,
     const AvmObjectPtr &target, uint16_t characterId,
     uint64_t destination, bool destinationClamped,
     bool reuseBoundFrames, uint64_t foldFromFrame,
@@ -554,7 +554,7 @@ bool Session::enterAvm1SpriteDestination(
     return true;
 }
 
-bool Session::beginAvm1SpriteFrameEntry() {
+bool AvmSession::beginAvm1SpriteFrameEntry() {
     if (++avm1NavigationDepth > 16) {
         --avm1NavigationDepth;
         paused = true;
@@ -566,7 +566,7 @@ bool Session::beginAvm1SpriteFrameEntry() {
     return true;
 }
 
-uint64_t Session::queueAvm1SpriteDestinationScripts(
+uint64_t AvmSession::queueAvm1SpriteDestinationScripts(
     const AvmObjectPtr &target, uint64_t destination,
     bool destinationClamped, bool selfNavigationInline,
     const QVector<QByteArray> &destinationScripts,
@@ -577,7 +577,7 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
 
     const bool hostActionQueueActive = avm1ParentSession &&
                                        avm1ParentSession->avm1ActionExecutionDepth > 0;
-    Session *queueSession = hostActionQueueActive ? avm1ParentSession : this;
+    AvmSession *queueSession = hostActionQueueActive ? avm1ParentSession : this;
     DeferredFrameScript deferred;
     deferred.kind = DeferredFrameScript::Kind::Clip;
     deferred.order = ++queueSession->avm1DeferredFrameScriptOrder;
@@ -712,7 +712,7 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
     return deferred.order;
 }
 
-void Session::bindAvm1SpriteDestinationFrame(
+void AvmSession::bindAvm1SpriteDestinationFrame(
     const AvmObjectPtr &target, uint16_t characterId,
     uint64_t destination, bool reuseBoundFrames, uint64_t foldFromFrame,
     bool timelineAuthoredSeek, uint64_t destinationEntryOrder) {
@@ -734,7 +734,7 @@ void Session::bindAvm1SpriteDestinationFrame(
     }
     avm1GotoBindEntryQueue = previousGotoBindQueue;
     if (destinationEntryOrder) {
-        Session *queueSession = avm1ParentSession &&
+        AvmSession *queueSession = avm1ParentSession &&
                                         avm1ParentSession->avm1ActionExecutionDepth > 0
                                     ? avm1ParentSession
                                     : this;
@@ -743,7 +743,7 @@ void Session::bindAvm1SpriteDestinationFrame(
     }
 }
 
-void Session::executeAvm1SpriteDestinationScriptsInline(
+void AvmSession::executeAvm1SpriteDestinationScriptsInline(
     const QVector<QByteArray> &destinationScripts,
     const AvmObjectPtr &target) {
     for (const auto &bytes : destinationScripts) {
@@ -765,7 +765,7 @@ void Session::executeAvm1SpriteDestinationScriptsInline(
     }
 }
 
-std::optional<uint64_t> Session::resolveAvm1RootDestination(
+std::optional<uint64_t> AvmSession::resolveAvm1RootDestination(
     const AvmValue &frameValue, const std::vector<AvmValue> &arguments) {
     std::optional<uint64_t> destination;
     if (const auto label = std::get_if<QString>(&frameValue)) {
@@ -801,7 +801,7 @@ std::optional<uint64_t> Session::resolveAvm1RootDestination(
     return destination;
 }
 
-bool Session::navigateAvm1Root(
+bool AvmSession::navigateAvm1Root(
     const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
     bool play) {
 
@@ -842,7 +842,7 @@ bool Session::navigateAvm1Root(
     }
     bool rootEntryQueued = false;
     uint64_t destinationEntryOrder = 0;
-    Session *destinationQueueSession = this;
+    AvmSession *destinationQueueSession = this;
     if (avm1ActionExecutionDepth > 0) {
         if (avm1ParentSession) {
             for (auto level = avm1ParentSession->avm1LoadedLevels.begin();
@@ -927,7 +927,7 @@ bool Session::navigateAvm1Root(
 
 }
 
-bool Session::avm1LoadedLevelAlreadyEnteredThisHostFrame() const {
+bool AvmSession::avm1LoadedLevelAlreadyEnteredThisHostFrame() const {
     if (!levelSession || !avm1ParentSession)
         return false;
     auto *host = avm1ParentSession;
@@ -940,7 +940,7 @@ bool Session::avm1LoadedLevelAlreadyEnteredThisHostFrame() const {
     return false;
 }
 
-uint64_t Session::queueAvm1RootDestinationScript(uint64_t destination) {
+uint64_t AvmSession::queueAvm1RootDestinationScript(uint64_t destination) {
     // Keep the last-root-goto-wins rule, but only remove the ROOT family:
     // a child entry queued earlier in this same sequence stays ahead of it.
     for (auto it = avm1DeferredFrameScripts.begin();
@@ -970,7 +970,7 @@ uint64_t Session::queueAvm1RootDestinationScript(uint64_t destination) {
     return deferred.order;
 }
 
-void Session::bindAvm1RootDestinationFrame(
+void AvmSession::bindAvm1RootDestinationFrame(
     uint64_t destination, bool reuseBoundFrames, uint64_t gotoFromTick) {
     const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
     // Child frame entries discovered while building the destination display list
@@ -991,10 +991,10 @@ void Session::bindAvm1RootDestinationFrame(
     }
 }
 
-bool Session::executeAvm1TimelineRuntimeGroup(
+bool AvmSession::executeAvm1TimelineRuntimeGroup(
     const VmInstruction &instruction, uint64_t actionTick,
     const std::function<AvmObjectPtr()> &currentTarget,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
     if (instruction.opcode != VmOpcode::TimelineOperation)
@@ -1016,7 +1016,7 @@ bool Session::executeAvm1TimelineRuntimeGroup(
     }
 }
 
-bool Session::executeAvm1FrameStepRuntimeOperation(
+bool AvmSession::executeAvm1FrameStepRuntimeOperation(
     uint8_t sourceOpcode, uint64_t actionTick,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
@@ -1051,9 +1051,9 @@ bool Session::executeAvm1FrameStepRuntimeOperation(
     return false;
 }
 
-bool Session::executeAvm1StopRuntimeOperation(
+bool AvmSession::executeAvm1StopRuntimeOperation(
     const std::function<AvmObjectPtr()> &currentTarget,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession) {
     if (const auto selectedTarget = currentTarget()) {
         selectedTarget->set("playing", false);
         auto *owner = findTargetSession(selectedTarget);
@@ -1067,9 +1067,9 @@ bool Session::executeAvm1StopRuntimeOperation(
     return true;
 }
 
-bool Session::executeAvm1PlayRuntimeOperation(
+bool AvmSession::executeAvm1PlayRuntimeOperation(
     const std::function<AvmObjectPtr()> &currentTarget,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession) {
     const auto selectedTarget = currentTarget();
     if (selectedTarget) {
         selectedTarget->set("playing", true);
@@ -1086,7 +1086,7 @@ bool Session::executeAvm1PlayRuntimeOperation(
     return true;
 }
 
-bool Session::executeAvm1NavigationRuntimeGroup(
+bool AvmSession::executeAvm1NavigationRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
     const std::function<void(const AvmValue &)> &setTarget,
@@ -1119,7 +1119,7 @@ bool Session::executeAvm1NavigationRuntimeGroup(
     }
 }
 
-bool Session::executeAvm1GotoLabelRuntimeOperation(
+bool AvmSession::executeAvm1GotoLabelRuntimeOperation(
     const VmInstruction &instruction,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
@@ -1150,7 +1150,7 @@ bool Session::executeAvm1GotoLabelRuntimeOperation(
     return true;
 }
 
-bool Session::executeAvm1SetTargetRuntimeOperation(
+bool AvmSession::executeAvm1SetTargetRuntimeOperation(
     const VmInstruction &instruction,
     const std::function<void(const AvmValue &)> &setTarget) {
     if (instruction.operands.empty())
@@ -1172,7 +1172,7 @@ bool Session::executeAvm1SetTargetRuntimeOperation(
     return true;
 }
 
-bool Session::executeAvm1GotoFrameRuntimeOperation(
+bool AvmSession::executeAvm1GotoFrameRuntimeOperation(
     const VmInstruction &instruction,
     const std::function<AvmObjectPtr()> &currentTarget,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
@@ -1219,7 +1219,7 @@ std::optional<Avm1GotoFrame2Operands> decodeAvm1GotoFrame2Operands(
 
 } // namespace
 
-bool Session::executeAvm1GotoFrame2RuntimeOperation(
+bool AvmSession::executeAvm1GotoFrame2RuntimeOperation(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
@@ -1294,11 +1294,11 @@ Avm1ActionCallAddress resolveAvm1ActionCallAddress(
 
 } // namespace
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1ActionCallFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
     const std::function<AvmValue()> &pop,
     const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     switch (opcode) {
     case 0x9e: { // ActionCall runs a frame's DoAction as a subroutine.
@@ -1326,12 +1326,12 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbac
     }
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1ActionCallFrame(
     const AvmValue &argument, const QString &frameText,
     const AvmObjectPtr &callTarget,
     std::vector<AvmValue> &constantPool, unsigned callDepth,
     bool traceAvm1,
-    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     if (!callTarget)
         return Avm1ActionGroupResult::Continue;
@@ -1406,8 +1406,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
         *callSession, callTarget, scripts, constantPool, callDepth);
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrameScripts(
-    Session &callSession, const AvmObjectPtr &callTarget,
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1ActionCallFrameScripts(
+    AvmSession &callSession, const AvmObjectPtr &callTarget,
     const QVector<QByteArray> &scripts,
     std::vector<AvmValue> &constantPool, unsigned callDepth) {
     using avm1_action_helpers::Avm1ActionGroupResult;
@@ -1434,7 +1434,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrameSc
     return Avm1ActionGroupResult::Continue;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1MethodCallFallbackGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, bool traceAvm1,
     const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,

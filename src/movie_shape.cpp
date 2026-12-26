@@ -364,10 +364,10 @@ QVector<QPointF> flattenMorphContour(const QVector<QPointF> &points,
 }
 /**
  * Memoized wrapper over the pure edge-to-point resample below. AVM1 morph definitions are re-parsed every
- * time a level clip is re-instantiated (`Session::loadAvm1Level` unloads and reloads the level on each host
+ * time a level clip is re-instantiated (`AvmSession::loadAvm1Level` unloads and reloads the level on each host
  * frame that aims a `GetURL` at its `_levelN`), and rabbitkiller's `maske.swf` expands one morph to 4,753
  * points, so parsing dominated the frame cost: gdb sample stacks (debug-tmp/stacks.txt) put this call inside
- * `Movie::parseTags` under `Session::loadAvm1Level` on most samples, and `--benchmark rabbitkiller.swf 200`
+ * `Movie::parseTags` under `AvmSession::loadAvm1Level` on most samples, and `--benchmark rabbitkiller.swf 200`
  * reported `advance_ms=9941.74 render_ms=1789.76` before this cache. A hit compares the stored input points
  * exactly, so it returns bit-identical output and the drawn surface cannot change.
  */

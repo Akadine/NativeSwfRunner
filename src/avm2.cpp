@@ -19,6 +19,7 @@
 #include <QSaveFile>
 #include <QUrl>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -211,7 +212,35 @@ AvmValue AvmObject::get(const QString &name) const {
 }
 
 void AvmObject::set(const QString &name, AvmValue value) {
-    properties.insert(name, std::move(value));
+    auto existing = properties.find(name);
+    if (existing != properties.end() && name != QStringLiteral("text") &&
+        name != QStringLiteral("htmlText") && existing.value().index() == value.index()) {
+        const auto &current = existing.value();
+        bool unchanged = false;
+        if (std::holds_alternative<std::monostate>(current)) {
+            unchanged = true;
+        } else if (const auto oldValue = std::get_if<std::nullptr_t>(&current)) {
+            unchanged = std::get<std::nullptr_t>(value) == *oldValue;
+        } else if (const auto oldValue = std::get_if<double>(&current)) {
+            unchanged = std::bit_cast<uint64_t>(*oldValue) ==
+                        std::bit_cast<uint64_t>(std::get<double>(value));
+        } else if (const auto oldValue = std::get_if<bool>(&current)) {
+            unchanged = *oldValue == std::get<bool>(value);
+        } else if (const auto oldValue = std::get_if<QString>(&current)) {
+            const auto &newValue = std::get<QString>(value);
+            unchanged = oldValue->isNull() == newValue.isNull() && *oldValue == newValue;
+        } else if (const auto oldValue = std::get_if<AvmObjectPtr>(&current)) {
+            unchanged = *oldValue == std::get<AvmObjectPtr>(value);
+        } else if (const auto oldValue = std::get_if<AvmCallablePtr>(&current)) {
+            unchanged = *oldValue == std::get<AvmCallablePtr>(value);
+        }
+        if (unchanged)
+            return;
+    }
+    if (existing == properties.end())
+        properties.insert(name, std::move(value));
+    else
+        existing.value() = std::move(value);
     if (name == QStringLiteral("name") || name == QStringLiteral("depth") ||
         name == QStringLiteral("__timelineInstanceHandle") ||
         name == QStringLiteral("__timelinePlaced"))

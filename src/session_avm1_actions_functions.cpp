@@ -4,8 +4,8 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
-#include "session_helpers.h"
+#include "avm_session.h"
+#include "avm_session_helpers.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <algorithm>
@@ -20,7 +20,7 @@
 namespace nsr {
 
 avm1_action_helpers::Avm1ActionGroupResult
-Session::executeAvm1NonBuiltinMethodCall(
+AvmSession::executeAvm1NonBuiltinMethodCall(
     const QString &method, const AvmValue &receiver,
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack,
@@ -204,7 +204,7 @@ executeAvm1StringBuiltinMethodCall(
 } // namespace
 
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
-Session::executeAvm1BuiltinMethodCall(
+AvmSession::executeAvm1BuiltinMethodCall(
     const QString &method, const AvmValue &receiver,
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack) {
@@ -258,7 +258,7 @@ Session::executeAvm1BuiltinMethodCall(
 }
 
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
-Session::executeAvm1KeyIsDownMethodCall(
+AvmSession::executeAvm1KeyIsDownMethodCall(
     const QString &method, const AvmValue &receiver,
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack) {
@@ -286,7 +286,7 @@ Session::executeAvm1KeyIsDownMethodCall(
 }
 
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
-Session::executeAvm1MathMethodCall(
+AvmSession::executeAvm1MathMethodCall(
     const QString &method, const AvmValue &receiver,
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack) {
@@ -305,7 +305,7 @@ Session::executeAvm1MathMethodCall(
 }
 
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionCallFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1FunctionCallFallbackGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, bool traceAvm1,
     const std::function<AvmValue(const QString &)> &readVariable) {
@@ -361,7 +361,7 @@ avm1_action_helpers::Avm1ActionGroupResult executeAvm1BuiltinFunctionCall(
 
 } // namespace
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1CallFunctionFallback(
     std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
     bool traceAvm1,
     const std::function<AvmValue(const QString &)> &readVariable) {
@@ -411,7 +411,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallb
     return Avm1ActionGroupResult::Fail;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1NewObjectFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1NewObjectFallback(
     std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
     const std::function<AvmValue(const QString &)> &readVariable) {
     using avm1_action_helpers::Avm1ActionGroupResult;
@@ -438,7 +438,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1NewObjectFallback
                                      : Avm1ActionGroupResult::Fail;
 }
 
-AvmValue Session::executeAvm1FunctionBody(
+AvmValue AvmSession::executeAvm1FunctionBody(
     const std::shared_ptr<const Avm1Program> &program,
     const std::vector<AvmValue> &constantPool,
     const AvmObjectPtr &target, std::vector<AvmValue> *registers,
@@ -497,7 +497,7 @@ AvmCallablePtr makeAvm1FunctionCallable(Avm1FunctionInvoker invokeFunction) {
 
 } // namespace
 
-void Session::registerAvm1Function(
+void AvmSession::registerAvm1Function(
     const QString &name, const AvmCallablePtr &callable,
     std::vector<AvmValue> &stack,
     const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
@@ -510,7 +510,7 @@ void Session::registerAvm1Function(
     }
 }
 
-AvmCallablePtr Session::createAvm1DefinedFunction(
+AvmCallablePtr AvmSession::createAvm1DefinedFunction(
     const QString &name, const std::vector<AvmValue> &constantPool,
     QStringList parameters,
     std::shared_ptr<const Avm1Program> bodyProgram) {
@@ -537,7 +537,7 @@ AvmCallablePtr Session::createAvm1DefinedFunction(
     return makeAvm1FunctionCallable(invokeFunction);
 }
 
-AvmCallablePtr Session::createAvm1DefinedFunction2(
+AvmCallablePtr AvmSession::createAvm1DefinedFunction2(
     const QString &name, const std::vector<AvmValue> &constantPool,
     const AvmObjectPtr &target, uint8_t registerCount, uint16_t flags,
     std::vector<QPair<uint8_t, QString>> parameters,
@@ -586,7 +586,7 @@ AvmCallablePtr Session::createAvm1DefinedFunction2(
     return makeAvm1FunctionCallable(invokeFunction);
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitionFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1FunctionDefinitionFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
     const AvmObjectPtr &executionTarget,
@@ -650,7 +650,7 @@ std::optional<Avm1FunctionDefinition> parseAvm1FunctionDefinition(
 
 } // namespace
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1DefineFunctionFallback(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
     const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
@@ -765,7 +765,7 @@ std::optional<Avm1Function2Definition> parseAvm1Function2Definition(
 
 } // namespace
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunction2Fallback(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1DefineFunction2Fallback(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
     const AvmObjectPtr &executionTarget,
@@ -799,7 +799,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunction2Fa
 
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WithFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1WithFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
     std::vector<AvmValue> &constantPool, const AvmObjectPtr &executionTarget,
@@ -845,7 +845,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WithFallbackGroup
                      : Avm1ActionGroupResult::Fail;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DisplayListFallbackGroup(
+avm1_action_helpers::Avm1ActionGroupResult AvmSession::executeAvm1DisplayListFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {

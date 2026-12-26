@@ -74,6 +74,14 @@ variables produce the same initial draws.
 Both the probe runner and `tests/fixture_tests.py` accept `NSR_BINARY` as an
 absolute path to a specific NSR executable. They default to the Debug tree.
 
+NSR's synthetic per-instance bounds and placement child scalars are emitted
+only when built with `NSR_ENABLE_DIAGNOSTICS=ON`; Release normally disables
+them. Debug-state widths/heights can consequently fall back to static character
+bounds or zero, while the separate `__timelineAvm1BoundsWidth/Height` values
+remain active because AVM1 `_width` and `_height` use them. Treat missing or
+fallback diagnostic values in a Release dump as an observer-surface difference,
+not a state mismatch.
+
 Poll `avm1.player.quality_samples` and `avm1.player.quality_linear` to inspect
 NSR's requested StageQuality mode. Low returns 1, Medium 2, High and Best 4,
 8x8 modes 8, and 16x16 modes 16. The live GUI renders the worker buffer at the
@@ -96,7 +104,7 @@ channel tolerance, so its count can be lower on gradients and bitmaps.
 ### NSR level credit walk trace
 
 Set `NSR_TRACE_LEVEL_CREDIT=1` on the `nsr` line together with `NSR_LOG_LEVEL=debug` to print one line per loaded level per
-host player-frame visit from the credit walk in `Session::advance` (`src/session_playhead.cpp`), in the NSR worker's log (the
+host player-frame visit from the credit walk in `AvmSession::advance` (`src/avm_session_playhead.cpp`), in the NSR worker's log (the
 runner leaves NSR logs at `debug` for `trace`/`tracecmp` steps):
 
 ```ini
@@ -267,7 +275,7 @@ animation, not from NSR's held-key table. The Qt path now forwards repeat cycles
 
 ## RabbitKiller external-level probe
 
-RabbitKiller needs its startup timeline to reach the start screen before clicking. Use 90 ticks at `0.04` seconds, then click `(610, 275)`. To keep the comparison frame-aligned, advance the post-click interval with 400 ticks at `0.04` seconds. Ruffle caps catch-up at five frames per `Player::tick`, so 20 ticks at `0.8` seconds advance fewer player frames than NSR's `Session::advance(0.8)`.
+RabbitKiller needs its startup timeline to reach the start screen before clicking. Use 90 ticks at `0.04` seconds, then click `(610, 275)`. To keep the comparison frame-aligned, advance the post-click interval with 400 ticks at `0.04` seconds. Ruffle caps catch-up at five frames per `Player::tick`, so 20 ticks at `0.8` seconds advance fewer player frames than NSR's `AvmSession::advance(0.8)`.
 
 The seed-13 route is `debug-tmp/rkshotdiag-place.probe`. In the latest frame-aligned run, both workers reported `_level2.currentFrame=5`, 91 level-2 entries, `_level3.currentFrame=5`, and 92 level-3 entries. Ruffle reported 15 level-2 children and 11 level-3 children; NSR reported no level-2 children and 11 level-3 children. The screenshot difference was 9.1%, so this route remains a diagnostic, not a parity claim.
 

@@ -4,8 +4,8 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
-#include "session_helpers.h"
+#include "avm_session.h"
+#include "avm_session_helpers.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <algorithm>

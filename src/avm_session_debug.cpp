@@ -1,4 +1,4 @@
-#include "session.h"
+#include "avm_session.h"
 #include "asset_resolver.h"
 #include "artifact.h"
 #include "audio.h"
@@ -27,12 +27,12 @@
 #include <optional>
 #include <vector>
 #include <QJsonArray>
-#include "session_helpers.h"
+#include "avm_session_helpers.h"
 namespace nsr {
 static constexpr qsizetype kMaxShapeFillStyles = 256;
 static constexpr qsizetype kMaxShapeGradientStops = 256;
 
-QByteArray Session::debugStateDigest() const {
+QByteArray AvmSession::debugStateDigest() const {
     QCryptographicHash hash(QCryptographicHash::Sha256);
     hash.addData(QByteArray::number(tick));
     hash.addData(paused ? "paused" : "running");
@@ -76,7 +76,7 @@ QByteArray Session::debugStateDigest() const {
 }
 
 /** Return bounded scalar values from AVM1 globals, the root, and named clips. */
-QJsonObject Session::debugScalarState() const {
+QJsonObject AvmSession::debugScalarState() const {
     QJsonObject result;
     const auto childTimelineDepth = [](const AvmObjectPtr &child) {
         if (avmTruthy(child->get("__timelineDynamicClone")))
@@ -473,7 +473,7 @@ QJsonObject Session::debugScalarState() const {
             // The entry predicate the reference reports as `clipPlayingAtExecPass` (RuffleTrace
             // core/examples/avm1_debug_worker.rs:369, reading avm1_playing_at_exec_pass set at the
             // clip's own turn in the clip_exec_list before that frame's actions run). NSR stamps the
-            // same predicate at the top of the host visit in src/session_playhead.cpp, before the
+            // same predicate at the top of the host visit in src/avm_session_playhead.cpp, before the
             // visit's frame script can `Play` the level again, so a duel probe compares the gate that
             // decides whether an entry accrues instead of inferring it from the final `playing`.
             if (state.contains(QStringLiteral("__avm1ClipPlayingAtExecPass"))) {

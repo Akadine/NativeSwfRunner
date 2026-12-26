@@ -991,7 +991,7 @@
         "lightspark": "Pinned snapshot c24acca classifies ActionGetTime as operandless; its runtime timing behavior was not reverified in this pass.",
         "jpexs": "Pinned snapshot cde1cc2 recognizes ActionGetTime in the standard action reader; this confirms classification, not runtime behavior."
       },
-      "versionRules": "Introduced in SWF 4. Adobe specifies an integer millisecond count since Player start. NativeSwfRunner measures monotonic elapsed milliseconds from Session::open and narrows modulo 2^32, without tying the value to frame advancement. Save states retain the elapsed counter across restore.",
+      "versionRules": "Introduced in SWF 4. Adobe specifies an integer millisecond count since Player start. NativeSwfRunner measures monotonic elapsed milliseconds from AvmSession::open and narrows modulo 2^32, without tying the value to frame advancement. Save states retain the elapsed counter across restore.",
       "boundaryEvidence": {
         "positive": "The shared operandless-action stream includes 0x34 and asserts its one-byte span.",
         "nextRecord": "The shared stream decodes following long ActionGotoFrame (0x81) and Play (0x06) at their declared offsets.",
@@ -2133,7 +2133,7 @@
       "name": "WaitForFrame",
       "swfVersion": 3,
       "status": "implemented",
-      "behavior": "when a host frame instantiates a loaded level, that level's frame-1 action block, whose movie-control entry is usually this WaitForFrame, runs in the SAME host frame after the records that performed the load, newest instantiated level first, and inside the host's opcode stream rather than at load time (DeferredFrameScript::Kind::Level FIFO in src/session.h, src/session.cpp and src/session_avm1_actions.cpp). When the waited frame is NOT loaded the action DISCARDS the following skipCount records of the same stream, never earlier than the stream's own end (docs/swf-spec-19.txt:1837-1838, ../RuffleTrace core/src/avm1/activation.rs:2376-2399); src/session.h `avm1PendingWaitSkips` carries the count from src/session_avm1_actions_helpers.cpp:2095 into the record loop at src/session_avm1_actions.cpp. Proven by tests/fixtures/wait-frame-operand-shape.swf, whose single trailing ActionStop is skipped so avm1.clip._root.playing answers 1 on both engines (commit bf0fd4d).",
+      "behavior": "when a host frame instantiates a loaded level, that level's frame-1 action block, whose movie-control entry is usually this WaitForFrame, runs in the SAME host frame after the records that performed the load, newest instantiated level first, and inside the host's opcode stream rather than at load time (DeferredFrameScript::Kind::Level FIFO in src/avm_session.h, src/avm_session.cpp and src/session_avm1_actions.cpp). When the waited frame is NOT loaded the action DISCARDS the following skipCount records of the same stream, never earlier than the stream's own end (docs/swf-spec-19.txt:1837-1838, ../RuffleTrace core/src/avm1/activation.rs:2376-2399); src/avm_session.h `avm1PendingWaitSkips` carries the count from src/session_avm1_actions_helpers.cpp:2095 into the record loop at src/session_avm1_actions.cpp. Proven by tests/fixtures/wait-frame-operand-shape.swf, whose single trailing ActionStop is skipped so avm1.clip._root.playing answers 1 on both engines (commit bf0fd4d).",
       "payload": [
         "U16LE frame",
         "U8 skipCount"
@@ -3878,7 +3878,7 @@
     ]
   },
   "runtimeDispositionVocabulary": {
-    "dispatch_runtime_action": "an explicit Session runtime dispatch case exists; semantic compatibility may still be partial",
+    "dispatch_runtime_action": "an explicit AvmSession runtime dispatch case exists; semantic compatibility may still be partial",
     "terminates_during_action_decoding": "the decoder consumes End as the current action-block terminator",
     "validate_then_ignore": "the payload is validated and the action has no runtime effect",
     "stop_action_block_unsupported": "the opcode and boundary are known, but execution stops because semantics are not implemented",

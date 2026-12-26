@@ -394,7 +394,7 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
                             if input_reply.get("type") == "input-accepted":
                                 break
 
-            # Session.open already evaluates the initial frame; Ruffle's
+            # AvmSession.open already evaluates the initial frame; Ruffle's
             # regression runner includes it in `num_frames`.
             if fixture["iteration_mode"] == "frames":
                 consume_frame_inputs()

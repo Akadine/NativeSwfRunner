@@ -8,7 +8,7 @@
 #include "library.h"
 #include "logger.h"
 #include "reader.h"
-#include "session.h"
+#include "avm_session.h"
 #include "timer.h"
 #include "vm_instruction.h"
 #include "worker_client.h"
@@ -106,7 +106,7 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
         if (record.scope == "avm1.trace")
             trace += QString::fromStdString(record.message) + '\n';
     });
-    nsr::Session session;
+    nsr::AvmSession session;
     session.open(prefix + "test.swf");
     session.resume();
     for (int i = 0; i < pin.value("iterations").toInt(); ++i) {
@@ -186,7 +186,7 @@ int main(int argc, char **argv) {
                   "GUI key input must preserve typed text separately from case-sensitive keyPress");
         }
         {
-            nsr::Session editor;
+            nsr::AvmSession editor;
             editor.open(QDir(argv[1]).absoluteFilePath("edit-text-demo.swf"));
             editor.resume();
             editor.movie->setEditableTextTarget(31);
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
                   "Physical text followed by Enter must submit the typed value before clearing it");
         }
         {
-            nsr::Session keyboard;
+            nsr::AvmSession keyboard;
             keyboard.open(QDir(argv[1]).absoluteFilePath(
                 "avm1-keypress-toggle-gui-release-swf4-demo.swf"));
             keyboard.resume();
@@ -851,7 +851,7 @@ int main(int argc, char **argv) {
             check(namedCallbacks == 1, "Named timer callback factory did not restore callback");
         }
         {
-            nsr::Session inputSession;
+            nsr::AvmSession inputSession;
             for (int i = 0; i < 1025; ++i)
                 inputSession.enqueueInput({"key:A", double(i), double(i + 1), true});
             auto queued = inputSession.takeInput();
@@ -881,7 +881,7 @@ int main(int argc, char **argv) {
             inputSession.enqueueInput({"mouse", 4.25, 9.75, true, 3});
             const auto inputStatePath = libraryRoot.path() + "/input-state.nsstate";
             inputSession.save(inputStatePath);
-            nsr::Session inputRestored;
+            nsr::AvmSession inputRestored;
             inputRestored.restore(inputStatePath);
             const auto restoredInput = inputRestored.takeInput();
             check(!inputRestored.focused && restoredInput.size() == 1 &&
@@ -899,7 +899,7 @@ int main(int argc, char **argv) {
             replayFile.write("{\"frame\":1,\"event\":\"mouse\",\"x\":249.01171875,"
                              "\"y\":223.8984375,\"pressed\":true}\n");
             replayFile.close();
-            nsr::Session replaySession;
+            nsr::AvmSession replaySession;
             replaySession.loadInputReplay(replayPath);
             check(replaySession.replayQueue.size() == 1 &&
                       replaySession.replayQueue.front().second.x == 249.01171875 &&
@@ -917,7 +917,7 @@ int main(int argc, char **argv) {
             timedReplay.write("{\"frame\":3,\"event\":\"key:Y\",\"x\":0,\"y\":0,"
                               "\"pressed\":true}\n");
             timedReplay.close();
-            nsr::Session replayTimingSession;
+            nsr::AvmSession replayTimingSession;
             replayTimingSession.open(dir + "/square-C.swf");
             replayTimingSession.pause(nsr::PauseReason::Game);
             replayTimingSession.simulationFrameSequence = 2;
@@ -929,7 +929,7 @@ int main(int argc, char **argv) {
 
             const auto recordPath = libraryRoot.path() + "/input-record.jsonl";
             qputenv("NSR_RECORD_INPUT", recordPath.toUtf8());
-            nsr::Session recordSession;
+            nsr::AvmSession recordSession;
             recordSession.open(dir + "/square-C.swf");
             recordSession.simulationFrameSequence = 7;
             recordSession.enqueueInput({"key:A", 0, 0, true});
@@ -3545,9 +3545,9 @@ int main(int argc, char **argv) {
             }
             check(bad, "Truncated ABC accepted");
         }
-        nsr::Session s;
+        nsr::AvmSession s;
         {
-            nsr::Session metricsSession;
+            nsr::AvmSession metricsSession;
             metricsSession.open(dir + "/avm1-arithmetic-demo.swf", false);
             metricsSession.setExecutionMetricsEnabled(true);
             check(metricsSession.executeActionRecords({nsr::ActionRecord{0x01, {}}}) &&
@@ -3599,16 +3599,16 @@ int main(int argc, char **argv) {
                   "Compilation manifest did not retain SWF method bytecode");
             check(!artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
                   "Validated compilation plan could not be loaded");
-            // Session startup consumes the validated serialized method bodies
+            // AvmSession startup consumes the validated serialized method bodies
             // while Movie::load still supplies the original SWF assets.
             nsr::GameArtifactManager defaultArtifacts;
             defaultArtifacts.recordCompilation(dir + "/avm2-demo.swf", compilationManifest,
                                                codeMovie->abc);
-            nsr::Session persistedSession;
+            nsr::AvmSession persistedSession;
             persistedSession.open(dir + "/avm2-demo.swf");
             check(persistedSession.compilationPlanLoaded && persistedSession.movie &&
                       !persistedSession.movie->assets.empty(),
-                  "Session did not reload validated code while retaining SWF assets");
+                  "AvmSession did not reload validated code while retaining SWF assets");
             auto bytecodeTampered = codeObject;
             auto methodArray = bytecodeTampered.value("methods").toArray();
             auto methodObject = methodArray.at(0).toObject();
@@ -4026,7 +4026,7 @@ int main(int argc, char **argv) {
                   releasedImage.pixelColor(110, 110) == QColor(240, 40, 40) &&
                   releasedImage.pixelColor(260, 210) == QColor(24, 34, 52),
               "AVM1 EndDrag did not stop following pointer movement");
-        nsr::Session nestedDrag;
+        nsr::AvmSession nestedDrag;
         nestedDrag.open(dir + "/avm1-drag-nested-parent-demo.swf");
         nestedDrag.resolution = {650, 550};
         nestedDrag.resume();
@@ -4130,7 +4130,7 @@ int main(int argc, char **argv) {
               "Nested child failed after parent removal and replacement");
         s.open(dir + "/native-demo.swf");
         check(s.playable && s.compilation.compiled == 2, "Native demo not playable");
-        nsr::Session interpretedOnly;
+        nsr::AvmSession interpretedOnly;
         interpretedOnly.open(dir + "/native-demo.swf", false);
         check(interpretedOnly.playable && interpretedOnly.compilation.compiled == 0 &&
                   interpretedOnly.compilation.interpreted == 2,
@@ -4154,7 +4154,7 @@ int main(int argc, char **argv) {
               "Save contains compiled data");
         check(QJsonDocument::fromJson(data).object().value("timers").toArray().size() == 1,
               "Save did not serialize pending timer metadata");
-        nsr::Session restored;
+        nsr::AvmSession restored;
         restored.restore(state);
         check(restored.tick == s.tick && restored.speed == s.speed &&
                   restored.resolution == s.resolution && restored.paused,
@@ -4174,7 +4174,7 @@ int main(int argc, char **argv) {
         s.paused = true;
         auto avm2State = tmp.path() + "/avm2-demo.nsstate";
         s.save(avm2State);
-        nsr::Session avm2Restored;
+        nsr::AvmSession avm2Restored;
         avm2Restored.restore(avm2State);
         check(avm2Restored.tick == 6 && avm2Restored.playable,
               "AVM2 demo state did not round-trip");
@@ -4245,7 +4245,7 @@ int main(int argc, char **argv) {
         const auto longState = tmp.path() + "/avm2-long-demo.nsstate";
         const auto longTick = s.tick;
         s.save(longState);
-        nsr::Session longRestored;
+        nsr::AvmSession longRestored;
         longRestored.restore(longState);
         check(longRestored.playable && longRestored.tick == longTick &&
                   longRestored.movie->swf.frames == 24,
@@ -4711,12 +4711,12 @@ int main(int argc, char **argv) {
         }
         check(truncatedMp3HeadLoaded,
               "Truncated MP3 SoundStreamHead latency seek was rejected instead of degraded like the reference");
-        nsr::Session soundStateSession;
+        nsr::AvmSession soundStateSession;
         soundStateSession.open(dir + "/sound-timeline-demo.swf");
         soundStateSession.pause();
         const auto soundStatePath = tmp.path() + "/timeline-sound.nsstate";
         soundStateSession.save(soundStatePath);
-        nsr::Session soundStateRestored;
+        nsr::AvmSession soundStateRestored;
         soundStateRestored.restore(soundStatePath);
         const auto restoredSoundEvents = soundStateRestored.takeSoundEvents();
         check(std::any_of(restoredSoundEvents.cbegin(), restoredSoundEvents.cend(),
@@ -6061,7 +6061,7 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&currentFrameProperty) &&
                   std::get<double>(currentFrameProperty) == 1.,
               "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
-        nsr::Session wideTranslationSession;
+        nsr::AvmSession wideTranslationSession;
         wideTranslationSession.open(
             dir + "/avm1-wide-script-translation-swf4-demo.swf");
         check(wideTranslationSession.playable &&
@@ -6070,7 +6070,7 @@ int main(int argc, char **argv) {
                   std::abs(nsr::avmNumber(
                       wideTranslationSession.avm1GlobalProperty("wideY")) + 1900.) < .001,
               "AVM1 script-set _x/_y translations outside the signed 16.16 range were clipped");
-        nsr::Session mousePosition;
+        nsr::AvmSession mousePosition;
         mousePosition.open(dir + "/avm1-mouse-position-swf4-demo.swf");
         mousePosition.resolution = {650, 550};
         check(std::abs(nsr::avmNumber(mousePosition.avm1GlobalProperty("rootMouseX"))) < .001 &&
@@ -6089,7 +6089,7 @@ int main(int argc, char **argv) {
                   std::abs(nsr::avmNumber(childMouseX) - 100.) < .001 &&
                   std::abs(nsr::avmNumber(childMouseY) - 150.) < .001,
               "AVM1 _xmouse/_ymouse did not map the pointer into root and transformed clip space");
-        nsr::Session signedScaleSession;
+        nsr::AvmSession signedScaleSession;
         signedScaleSession.open(dir + "/avm1-signed-scale-property-swf4-demo.swf");
         const auto signedScaleRootValue = signedScaleSession.avm1GlobalProperty("_root");
         const auto signedScaleRoot = std::get_if<nsr::AvmObjectPtr>(&signedScaleRootValue);
@@ -6104,7 +6104,7 @@ int main(int argc, char **argv) {
         // A mirrored placement decomposes to rotation 180 with a compensating axis
         // skew. Re-applying positive scales must leave the child mirrored horizontally
         // (x=-25) but upright vertically (y=+25); dropping the skew flips both axes.
-        nsr::Session mirroredScaleSession;
+        nsr::AvmSession mirroredScaleSession;
         mirroredScaleSession.open(dir + "/avm1-mirrored-parent-script-scale-demo.swf");
         mirroredScaleSession.advance(1. / mirroredScaleSession.movie->swf.fps);
         const auto mirroredState = mirroredScaleSession.debugScalarState();
@@ -6192,7 +6192,7 @@ int main(int argc, char **argv) {
                   comparisonIs("stringGreater", true),
               "AVM1 comparison opcode cluster mishandled type coercion or stack order");
         {
-            nsr::Session rootActionSession;
+            nsr::AvmSession rootActionSession;
             rootActionSession.open(dir + "/ruffle-import/tell_target/test.swf");
             check(rootActionSession.playable &&
                       nsr::avmString(rootActionSession.avm1GlobalProperty(QStringLiteral("n"))) ==
@@ -6214,7 +6214,7 @@ int main(int argc, char **argv) {
                     record.scope.starts_with("avm1.level"))
                     loadDiagnostics << QString::fromStdString(record.scope + ":" + record.message);
             });
-            nsr::Session targetClipLoadSession;
+            nsr::AvmSession targetClipLoadSession;
             targetClipLoadSession.open(dir + "/avm1-loadmovie-target-clip-swf5-demo.swf");
             targetClipLoadSession.resume();
             targetClipLoadSession.advanceFrames(2);
@@ -6236,7 +6236,7 @@ int main(int argc, char **argv) {
                 if (record.scope == "avm1.trace")
                     traceMessages << QString::fromStdString(record.message);
             });
-            nsr::Session xmlLoadSession;
+            nsr::AvmSession xmlLoadSession;
             xmlLoadSession.open(dir + "/avm1-loadmovienum-xml-callback-swf5-demo.swf");
             xmlLoadSession.resume();
             xmlLoadSession.advanceFrames(4);
@@ -7002,7 +7002,7 @@ int main(int argc, char **argv) {
                                              ? QVector<nsr::ActionRecord>{}
                                              : nsr::Movie::decodeActionRecords(
                                                    unknownShortBlocks.front());
-        nsr::Session unknownShortProbe;
+        nsr::AvmSession unknownShortProbe;
         check(unknownShortRecords.size() == 2 &&
                   unknownShortRecords[0].opcode == 0x02 &&
                   unknownShortRecords[0].payload.isEmpty() &&
@@ -7012,7 +7012,7 @@ int main(int argc, char **argv) {
               "Unknown AVM1 short action failed one-byte framing or stop-on-unknown behavior");
         s.open(dir + "/avm1-toggle-quality-boundary-demo.swf");
         const auto toggleQualityBlocks = s.movie->timeline.frameScripts.value(0);
-        nsr::Session toggleQualityProbe;
+        nsr::AvmSession toggleQualityProbe;
         const auto toggleQualityRecords = toggleQualityBlocks.isEmpty()
                                               ? QVector<nsr::ActionRecord>{}
                                               : nsr::Movie::decodeActionRecords(
@@ -7031,7 +7031,7 @@ int main(int argc, char **argv) {
                 "NSR_DISABLE_ANTIALIASING");
             const auto previousPointSamplingValue = qgetenv("NSR_DISABLE_ANTIALIASING");
             qunsetenv("NSR_DISABLE_ANTIALIASING");
-            nsr::Session quality;
+            nsr::AvmSession quality;
             quality.open(dir + "/avm1-button-toggle-quality-demo.swf");
             const auto scaleFactor = nsr::workerDefaultScaleFactor;
             quality.resolution = nsr::workerViewportForScale({650, 550}, scaleFactor);
@@ -7097,7 +7097,7 @@ int main(int argc, char **argv) {
             quality.pause();
             const auto qualityState = tmp.path() + "/quality.nsstate";
             quality.save(qualityState);
-            nsr::Session reloaded;
+            nsr::AvmSession reloaded;
             reloaded.restore(qualityState);
             check(reloaded.debugScalarState().value("avm1.player.quality_samples").toInt() == 1 &&
                       reloaded.debugScalarState().value("avm1.player.quality_linear").toInt() == 0,
@@ -7930,7 +7930,7 @@ int main(int argc, char **argv) {
                 if (record.scope == "avm1.trace")
                     traceMessages << QString::fromStdString(record.message);
             });
-            nsr::Session skippedRemoveSession;
+            nsr::AvmSession skippedRemoveSession;
             skippedRemoveSession.open(
                 dir + "/avm1-root-goto-skips-remove-replacement-entry-demo.swf");
             skippedRemoveSession.resume();
@@ -8403,7 +8403,7 @@ int main(int argc, char **argv) {
         // fast/pure pair), not a machine-local PRNG, so a shared seed makes both
         // players answer the same draws: five random(1000) calls give 754/318/477/488/855.
         qputenv("NSR_AVM1_RNG_SEED", "12345");
-        nsr::Session rngSession;
+        nsr::AvmSession rngSession;
         rngSession.open(dir + "/avm1-random-number-shared-seed-demo.swf");
         rngSession.advance(0.034);
         qunsetenv("NSR_AVM1_RNG_SEED");
@@ -8431,7 +8431,7 @@ int main(int argc, char **argv) {
         // DoAction (the digit-encoded x) but leave the unchanged child at its own
         // frame 1 with a single y increment. The skip metric proves the equivalent
         // bind was actually reused instead of silently rebuilding the display list.
-        nsr::Session equivalentSession;
+        nsr::AvmSession equivalentSession;
         equivalentSession.setExecutionMetricsEnabled(true);
         equivalentSession.open(dir + "/avm1-equivalent-frame-goto-demo.swf");
         equivalentSession.advance(0.034);
@@ -9228,7 +9228,7 @@ int main(int argc, char **argv) {
         s.pause(nsr::PauseReason::Runner);
         const auto getTimeStatePath = getTimeStateDir.filePath("get-time-state.json");
         s.save(getTimeStatePath);
-        nsr::Session restoredGetTime;
+        nsr::AvmSession restoredGetTime;
         restoredGetTime.restore(getTimeStatePath);
         const bool restoredGetTimeSucceeded =
             restoredGetTime.executeActionRecords(getTimeRecords);
@@ -9411,7 +9411,7 @@ int main(int argc, char **argv) {
         const auto cloneTestSpeed = s.speed;
         s.speed = 1.;
         {
-            nsr::Session field;
+            nsr::AvmSession field;
             field.open(dir + "/avm1-clone-parent-position-swf4-demo.swf");
             field.resolution = {650, 550};
             field.resume();
@@ -9493,7 +9493,7 @@ int main(int argc, char **argv) {
         s.save(randomStatePath);
         const bool nextRandomSucceeded = s.executeActionRecords(randomRecords);
         const auto expectedNextRandom = nsr::avmNumber(s.avm1GlobalProperty("roll"));
-        nsr::Session restoredRandom;
+        nsr::AvmSession restoredRandom;
         restoredRandom.restore(randomStatePath);
         const bool restoredRandomSucceeded =
             restoredRandom.executeActionRecords(randomRecords);
@@ -9931,7 +9931,7 @@ int main(int argc, char **argv) {
             if (bubblePath != bubbleCandidates.cend() &&
                 (qEnvironmentVariableIsSet("NSR_TEST_ARMOR_GAMES") ||
                  qEnvironmentVariableIsSet("NSR_TEST_BUBBLE_TANKS"))) {
-                nsr::Session bubble;
+                nsr::AvmSession bubble;
                 bubble.open(*bubblePath);
                 bubbleLog.info("opened Bubble Tanks SWF");
                 check(bubble.movie->morphEdges.contains(708) &&
@@ -10236,7 +10236,7 @@ int main(int argc, char **argv) {
                 bubble.save(statePath);
                 check(bytes(statePath).size() > 4 * 1024 * 1024,
                       "Bubble Tanks snapshot no longer exercises the large-state restore limit");
-                nsr::Session bubbleRestored;
+                nsr::AvmSession bubbleRestored;
                 bubbleRestored.restore(statePath);
                 check(bubbleRestored.paused && bubbleRestored.pauseReason == nsr::PauseReason::Game &&
                           bubbleRestored.tick == stageFrame &&
@@ -10255,7 +10255,7 @@ int main(int argc, char **argv) {
             if (!bubbleLogPath.isEmpty())
                 bubbleLog.closeFile();
         }
-        nsr::Session clipActionSession;
+        nsr::AvmSession clipActionSession;
         clipActionSession.open(dir + "/clip-action-demo.swf");
         check(clipActionSession.movie->clipActions.contains(1) &&
                   clipActionSession.movie->clipActionRecords.value(1).size() == 1 &&
@@ -10513,7 +10513,7 @@ int main(int argc, char **argv) {
                                          QByteArray(1, char(pushPayload.size() >> 8)) +
                                          pushPayload + QByteArray::fromHex("06");
                 const auto decodedPush = nsr::Movie::decodeActionRecords(encodedPush, 5);
-                nsr::Session pushProbe;
+                nsr::AvmSession pushProbe;
                 check(decodedPush.size() == 2 && decodedPush[0].opcode == 0x96 &&
                           decodedPush[0].payload == pushPayload &&
                           decodedPush[1].opcode == 0x06 &&
@@ -10525,8 +10525,8 @@ int main(int argc, char **argv) {
                 QByteArray::fromHex("96030000610006"), 3);
             const auto pushType0Swf4 = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("96030000610006"), 4);
-            nsr::Session pushVersion3Probe;
-            nsr::Session pushVersion4Probe;
+            nsr::AvmSession pushVersion3Probe;
+            nsr::AvmSession pushVersion4Probe;
             check(pushType0Swf3.size() == 2 && pushType0Swf3[0].swfVersion == 3 &&
                       pushType0Swf3[1].offset == 6 &&
                       pushVersion3Probe.executeActionRecords({pushType0Swf3[0]}) &&
@@ -10537,8 +10537,8 @@ int main(int argc, char **argv) {
                 QByteArray::fromHex("9601000206"), 4);
             const auto pushNullSwf5 = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("9601000206"), 5);
-            nsr::Session pushNullSwf4Probe;
-            nsr::Session pushNullSwf5Probe;
+            nsr::AvmSession pushNullSwf4Probe;
+            nsr::AvmSession pushNullSwf5Probe;
             check(pushNullSwf4.size() == 2 && pushNullSwf4[0].available &&
                       pushNullSwf4[0].validation == nsr::Avm1RecordValidation::Valid &&
                       pushNullSwf4[1].offset == 4,
@@ -10556,8 +10556,8 @@ int main(int argc, char **argv) {
                 std::make_shared<nsr::AvmObject>()};
             std::vector<nsr::AvmValue> withScopeSwf5{
                 std::make_shared<nsr::AvmObject>()};
-            nsr::Session withPushSwf4Probe;
-            nsr::Session withPushSwf5Probe;
+            nsr::AvmSession withPushSwf4Probe;
+            nsr::AvmSession withPushSwf5Probe;
             check(withPushSwf4Probe.executeActionRecords({withNestedPush}, {}, {},
                                                          &withScopeSwf4) &&
                       withPushSwf5Probe.executeActionRecords({withNestedPushSwf5}, {}, {},
@@ -10577,7 +10577,7 @@ int main(int argc, char **argv) {
             constantPushStream += QByteArray::fromHex("06");
             const auto constantPushRecords =
                 nsr::Movie::decodeActionRecords(constantPushStream, 5);
-            nsr::Session constantPushProbe;
+            nsr::AvmSession constantPushProbe;
             std::vector<nsr::AvmValue> pushedConstantValues;
             std::vector<nsr::AvmValue> decodedConstantPool;
             check(constantPushRecords.size() == 3 &&
@@ -10618,7 +10618,7 @@ int main(int argc, char **argv) {
             s.open(dir + "/avm1-constant-pool-boundary-demo.swf");
             const auto poolBoundaryRecords = nsr::Movie::decodeActionRecords(
                 s.movie->frameScripts.value(0).front(), s.movie->swf.version);
-            nsr::Session validPoolProbe;
+            nsr::AvmSession validPoolProbe;
             check(s.playable && poolBoundaryRecords.size() == 2 &&
                       poolBoundaryRecords[0].opcode == 0x88 &&
                       poolBoundaryRecords[0].payload.size() == 15 &&
@@ -10629,7 +10629,7 @@ int main(int argc, char **argv) {
             s.open(dir + "/bad-avm1-constant-pool-demo.swf");
             const auto malformedPoolRecords = nsr::Movie::decodeActionRecords(
                 s.movie->frameScripts.value(0).front(), s.movie->swf.version);
-            nsr::Session malformedPoolProbe;
+            nsr::AvmSession malformedPoolProbe;
             check(malformedPoolRecords.size() == 2 &&
                       malformedPoolRecords[0].opcode == 0x88 &&
                       malformedPoolRecords[1].opcode == 0x06 &&
@@ -10647,14 +10647,14 @@ int main(int argc, char **argv) {
                 QByteArray::fromHex("0900"),
                 QByteArray::fromHex("0a")};
             for (const auto &pushPayload : truncatedPushValues) {
-                nsr::Session pushProbe;
+                nsr::AvmSession pushProbe;
                 check(!pushProbe.executeActionRecords(
                           {nsr::ActionRecord{0x96, pushPayload}}),
                       "Truncated AVM1 ActionPush subtype was accepted");
             }
             const auto unknownPushRecords = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("9602000a0606"), 5);
-            nsr::Session unknownPushProbe;
+            nsr::AvmSession unknownPushProbe;
             check(unknownPushRecords.size() == 2 &&
                       unknownPushRecords[0].opcode == 0x96 &&
                       unknownPushRecords[0].payload == QByteArray::fromHex("0a06") &&
@@ -10675,7 +10675,7 @@ int main(int argc, char **argv) {
                 gotoFrame2Stream += QByteArray::fromHex("06");
                 const auto gotoFrame2Records =
                     nsr::Movie::decodeActionRecords(gotoFrame2Stream, 5);
-                nsr::Session gotoFrame2Probe;
+                nsr::AvmSession gotoFrame2Probe;
                 check(gotoFrame2Records.size() == 3 &&
                           gotoFrame2Records[1].opcode == 0x9f &&
                           gotoFrame2Records[1].payload == payload &&
@@ -10688,7 +10688,7 @@ int main(int argc, char **argv) {
             for (const auto payload : {QByteArray::fromHex("02"),
                                        QByteArray::fromHex("010700"),
                                        QByteArray::fromHex("04000000")}) {
-                nsr::Session gotoFrame2Probe;
+                nsr::AvmSession gotoFrame2Probe;
                 check(!gotoFrame2Probe.executeActionRecords(
                           {nsr::ActionRecord{0x9f, payload}}),
                       "Malformed AVM1 GotoFrame2 flags/length was accepted");
@@ -10855,7 +10855,7 @@ int main(int argc, char **argv) {
                       indexedProperties[1].opcode == 0x23 &&
                       indexedProperties[1].offset == 1,
                   "Operandless ActionGetProperty/ActionSetProperty boundaries were decoded incorrectly");
-            nsr::Session actionSession;
+            nsr::AvmSession actionSession;
             actionSession.tick = 3;
             const auto navigation = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("0604"), 3);
@@ -10889,7 +10889,7 @@ int main(int argc, char **argv) {
             s.open(dir + "/avm1-bad-store-register-operands-demo.swf");
             const auto badStoreRegisterRecords = nsr::Movie::decodeActionRecords(
                 s.movie->frameScripts.value(0).front(), s.movie->swf.version);
-            nsr::Session badStoreRegisterProbe;
+            nsr::AvmSession badStoreRegisterProbe;
             check(badStoreRegisterRecords.size() == 2 &&
                       badStoreRegisterRecords[0].opcode == 0x87 &&
                       badStoreRegisterRecords[0].payload.isEmpty() &&
@@ -11908,9 +11908,9 @@ int main(int argc, char **argv) {
         check(!s.movie->frameAnchors.contains(0) && s.movie->frameAnchors.contains(1),
               "Frame-label anchor flag was not preserved");
         check(s.gotoLabel("play") && s.tick == 1 && s.paused,
-              "Session labeled stop navigation failed");
+              "AvmSession labeled stop navigation failed");
         check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
-              "Session labeled play navigation failed");
+              "AvmSession labeled play navigation failed");
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
         // Ruffle applies a goto's Play request before the destination frame's
         // actions, then drains the queued DoAction at the start of the next tick,
@@ -11934,7 +11934,7 @@ int main(int argc, char **argv) {
               "Duplicate or UTF-8 frame labels were not resolved deterministically");
         s.pause();
         s.save(tmp.path() + "/label-state.nsstate");
-        nsr::Session labelRestored;
+        nsr::AvmSession labelRestored;
         labelRestored.restore(tmp.path() + "/label-state.nsstate");
         check(labelRestored.tick == 0 && labelRestored.paused,
               "Paused labeled-navigation state was not restored");
@@ -12026,7 +12026,7 @@ int main(int argc, char **argv) {
         check(timelineState["runtimeState"] == "timeline" &&
                   timelineState["pauseReason"] == "unsupported",
               "Paused unsupported movie did not save a timeline state");
-        nsr::Session timelineRestored;
+        nsr::AvmSession timelineRestored;
         timelineRestored.restore(state);
         check(!timelineRestored.playable && timelineRestored.paused,
               "Timeline state did not restore for an unsupported movie");
@@ -12073,7 +12073,7 @@ int main(int argc, char **argv) {
         // 1045; the loop's frame-1 re-placement reused an object whose frame-1 entry marker
         // was still "0", so the bare Stop was skipped, frame 2's `GoToLabel Fumee1` ran, and
         // the life-loss ladder diverged. Ruffle re-instantiates and stops it at frame 1.
-        nsr::Session loopSession;
+        nsr::AvmSession loopSession;
         loopSession.open(dir + "/avm1-parent-loop-remove-child-frame1-entry-demo.swf");
         for (int tick = 0; tick < 4; ++tick)
             loopSession.advance(0.034);
@@ -12123,7 +12123,7 @@ int main(int argc, char **argv) {
                       "avm1.clip._root.p#1.instance1#2.characterId")),
               "A timeline child re-placed after RemoveObject2 reused its old auto-name instead of taking a fresh instanceN handle");
 
-        nsr::Session freshTransformSession;
+        nsr::AvmSession freshTransformSession;
         freshTransformSession.open(
             dir + "/avm1-fresh-placement-resets-transform-demo.swf");
         freshTransformSession.advance(2. / freshTransformSession.movie->swf.fps);
@@ -12150,7 +12150,7 @@ int main(int argc, char **argv) {
                   deepState.value(QStringLiteral("avm1.clip._root.deep.characterId")).toDouble() == 2. &&
                   deepState.value(QStringLiteral("avm1.clip._root.deep.depth")).toDouble() == 900.,
               "AVM1 debug-state dropped a named placement beyond the old 128-instance cap while the reference still reported it");
-        nsr::Session bindingBudgetSession;
+        nsr::AvmSession bindingBudgetSession;
         bindingBudgetSession.open(dir + "/avm1-timeline-binding-budget-demo.swf");
         bindingBudgetSession.advance(1. / bindingBudgetSession.movie->swf.fps);
         const auto bindingBudgetRootValue = bindingBudgetSession.avm1GlobalProperty("_root");
@@ -12170,10 +12170,10 @@ int main(int argc, char **argv) {
         s.close();
         check(!s.compiler && !s.movie, "Close did not discard native code and assets");
 
-        // Fresh Session: a bare SWF4 `clip:variable` path must read the named child's
+        // Fresh AvmSession: a bare SWF4 `clip:variable` path must read the named child's
         // variable. On the authored SnakeMania route this is the check that releases
         // the root from its intro loop into the main menu.
-        nsr::Session colonSession;
+        nsr::AvmSession colonSession;
         colonSession.open(dir + "/avm1-colon-variable-relative-demo.swf");
         colonSession.advance(1.0 / 24.0);
         const auto colonState = colonSession.debugScalarState();
@@ -12181,7 +12181,7 @@ int main(int argc, char **argv) {
                   colonState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2,
               "SWF4 colon variable path did not read the named child and release the intro loop");
 
-        nsr::Session boundsVariableSession;
+        nsr::AvmSession boundsVariableSession;
         boundsVariableSession.open(
             dir + "/avm1-connect434-sibling-variable-refresh-demo.swf");
         boundsVariableSession.advance(1.0 / 24.0);
@@ -12191,10 +12191,10 @@ int main(int argc, char **argv) {
                       QStringLiteral("avm1.clip._root.brain2.height")).toDouble() == 0.,
               "Refreshing debug bounds overwrote a sibling clip's authored height variable");
 
-        // Fresh Session: ActionCall runs another frame's DoAction in that clip's
+        // Fresh AvmSession: ActionCall runs another frame's DoAction in that clip's
         // context, then returns without moving either playhead. Bare label, numeric
         // frame and prefixed clip:label calls each publish one observable property.
-        nsr::Session callSession;
+        nsr::AvmSession callSession;
         callSession.open(dir + "/avm1-action-call-demo.swf");
         callSession.advance(frameSecondsAt30Fps);
         const auto callState = callSession.debugScalarState();
@@ -12210,19 +12210,19 @@ int main(int argc, char **argv) {
                                .toDouble() - 33.) < 0.01 &&
                   !callState.value(QStringLiteral("avm1.clip._root.helper.visible")).toBool(),
               "SWF4 ActionCall did not run target-frame actions and resume without seeking");
-        nsr::Session callCaseSession;
+        nsr::AvmSession callCaseSession;
         callCaseSession.open(dir + "/avm1-action-call-root-label-case-swf4-demo.swf");
         callCaseSession.advance(frameSecondsAt30Fps);
         check(callCaseSession.playable &&
                   callCaseSession.debugScalarState()
                           .value(QStringLiteral("avm1.root.rootCallCount")).toInt() == 1,
               "SWF4 ActionCall did not match a root frame label case-insensitively");
-        // Fresh Session: a DefineMorphShape answers the START shape's declared
+        // Fresh AvmSession: a DefineMorphShape answers the START shape's declared
         // bounds for BoundsMode::Script, so a shape-tweened child reports its
         // authored box and a one-frame clip reports itself stopped from the tick
         // it appears (the reference's determine_next_frame answers NextFrame::Same
         // when frames_loaded <= 1, which stops the clip).
-        nsr::Session morphSession;
+        nsr::AvmSession morphSession;
         morphSession.open(dir + "/avm1-morph-shape-script-bounds-swf4-demo.swf");
         morphSession.advance(1.0 / 8.0);
         const auto morphState = morphSession.debugScalarState();

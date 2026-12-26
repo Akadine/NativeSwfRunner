@@ -11,7 +11,7 @@ $ probe_runner.py --file debug-tmp/profq.txt --runner nsr   # NSR_PROFILE_FRAMES
   [session.profile] AVM1 opcode costs 0x81:313us/1,0x06:6us/1
 ```
 
-Two full refreshes per executed frame (`src/session_playhead.cpp:697` bind-only, `:732` after the clip actions),
+Two full refreshes per executed frame (`src/avm_session_playhead.cpp:697` bind-only, `:732` after the clip actions),
 never subtree-limited (`subtree=0us`), while AVM1 action work is a few hundred microseconds.
 
 ## Where the time sits
@@ -41,7 +41,7 @@ RabbitKiller's `tag #00015 scope=sprite:108` compares elapsed `GetTime` against 
 ## Next rung
 
 Make the level's binding cheap: pre-resolve per-frame placement lists and cache instance keys per (sprite, frame, parent key)
-in `Session::refreshBoundTimeline` (`src/session.cpp:2393-`), or restrict the level refresh to changed subtrees using the
+in `AvmSession::refreshBoundTimeline` (`src/avm_session.cpp:2393-`), or restrict the level refresh to changed subtrees using the
 existing `onlySubtree`/`withinSubtree` parameters. Target: reduce the 90-tick `speedq.txt` runtime from 10.946 s toward
 1.1 s, then re-run the RabbitKiller duel and compare its actual elapsed-time decisions and rendered state. Do not use a fixed
 `first_div` or the old threshold fixture as a gate: `GetTime` now follows elapsed wall time, so timing-sensitive branches can

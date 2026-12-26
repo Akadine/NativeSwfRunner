@@ -1,11 +1,11 @@
 /**
- * Session playhead and state round trips split out of the session runtime: `advance`
+ * AvmSession playhead and state round trips split out of the session runtime: `advance`
  * steps the root and child playheads, `gotoLabel` drives authored navigation, and
  * `save`/`restore` round-trip a paused session through a bounded state file. Each
- * member moves whole, and the helpers they call already live in session_helpers.h.
+ * member moves whole, and the helpers they call already live in avm_session_helpers.h.
  */
 
-#include "session.h"
+#include "avm_session.h"
 #include "asset_resolver.h"
 #include "artifact.h"
 #include "audio.h"
@@ -31,14 +31,14 @@
 #include <numbers>
 #include <optional>
 #include <QJsonArray>
-#include "session_helpers.h"
+#include "avm_session_helpers.h"
 namespace nsr {
 
 /** Append one recorded input line. The monotonic simulation-frame count is the
     canonical timing: it matches the reference player's `frames_advanced_total`,
     keeps a route stable when the PC lags, and does not collapse when the root
     playhead is stopped or looping. */
-void Session::appendInputRecord(const InputEvent &event) {
+void AvmSession::appendInputRecord(const InputEvent &event) {
     if (inputRecordPath.isEmpty())
         return;
     const QJsonObject line{{"frame", double(simulationFrameSequence)},
@@ -58,7 +58,7 @@ void Session::appendInputRecord(const InputEvent &event) {
 
 /** Load a recorded route (one JSON line per event, as written by this recorder or
     the reference desktop player's `RUFFLE_TRACE_INPUT_LOG`) into the replay queue. */
-void Session::loadInputReplay(const QString &path) {
+void AvmSession::loadInputReplay(const QString &path) {
     QFile handle(path);
     if (!handle.open(QIODevice::ReadOnly)) {
         Logger::global().scoped("session.input").warn(
@@ -91,7 +91,7 @@ void Session::loadInputReplay(const QString &path) {
 }
 
 /** Move recorded events due at the current simulation frame into the frame's input batch. */
-void Session::drainReplayQueue() {
+void AvmSession::drainReplayQueue() {
     while (!replayQueue.empty() && replayQueue.front().first <= simulationFrameSequence) {
         auto event = replayQueue.front().second;
         replayQueue.pop_front();
@@ -101,12 +101,12 @@ void Session::drainReplayQueue() {
     }
 }
 /** Credit whole player frames: preset the accumulator and let the shared loop below consume it. */
-void Session::advanceFrames(uint64_t frames) {
+void AvmSession::advanceFrames(uint64_t frames) {
     fractional = double(frames);
     advance(0.);
 }
 
-void Session::advance(double seconds) {
+void AvmSession::advance(double seconds) {
     if (!movie)
         return;
     completeAvm1LevelLoads();
@@ -156,6 +156,8 @@ void Session::advance(double seconds) {
     const auto timelineChildEntriesVisitedStart = metrics.timelineChildEntriesVisited;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
     const auto rootNavigationRefreshCallsStart = metrics.rootNavigationRefreshCalls;
+    const auto targetSessionFastPathHitsStart = metrics.targetSessionFastPathHits;
+    const auto targetSessionFallbackSearchesStart = metrics.targetSessionFallbackSearches;
     const auto profileOpcodeCosts = NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS");
     const auto opcodeNanosecondsStart = profileOpcodeCosts
                                             ? metrics.avm1OpcodeNanoseconds
@@ -1151,6 +1153,11 @@ void Session::advance(double seconds) {
             " child_entries=" +
             std::to_string(metrics.timelineChildEntriesVisited -
                            timelineChildEntriesVisitedStart) +
+            " target_session=" +
+            std::to_string(metrics.targetSessionFastPathHits -
+                           targetSessionFastPathHitsStart) + "/" +
+            std::to_string(metrics.targetSessionFallbackSearches -
+                           targetSessionFallbackSearchesStart) +
             " clones=" + std::to_string(avm1DynamicClones.size()) +
             " levels=" + std::to_string(avm1LoadedLevels.size()) +
             " timers=" + std::to_string(timers.snapshot().size()));
@@ -1183,8 +1190,8 @@ void Session::advance(double seconds) {
     // the host's frames for this advance have run.
     pollAvm1LevelLoads();
 }
-void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
-    const auto deferLevelEntries = [this](Session &loaded) {
+void AvmSession::advanceAvm1LoadedLevels(uint64_t hostFrames) {
+    const auto deferLevelEntries = [this](AvmSession &loaded) {
         for (auto entry = loaded.avm1DeferredFrameScripts.begin();
              entry != loaded.avm1DeferredFrameScripts.end();) {
             if (!entry->afterPlayerPass ||
@@ -1199,7 +1206,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             if (entry->kind == DeferredFrameScript::Kind::Clip &&
                 entry->playerExecutionPass) {
                 // Ruffle drains one player-wide action queue after the global clip
-                // pass. Nested Session queues must reach that owner together so
+                // pass. Nested AvmSession queues must reach that owner together so
                 // their shared execution sequences determine the order.
                 while (queueOwner->avm1ParentSession)
                     queueOwner = queueOwner->avm1ParentSession;
@@ -1308,7 +1315,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         // PROCESSED player frame (core/src/avm1/runtime.rs:510-527) and every clip's pass, navigated or not,
         // bumps its entry counter once under its own playing flag (core/src/display_object/movie_clip.rs:453-
         // 498, increment at :491); the frame that INSTANTIATED the level is excluded because the snapshot at
-        // runtime.rs:510-512 had already passed the new member, which src/session.cpp:1327 `advanceSkip` and
+        // runtime.rs:510-512 had already passed the new member, which src/avm_session.cpp:1327 `advanceSkip` and
         // the load-site `lastHostSequence` seeding already model. The old skip-on-nav hack was a pin-fit:
         // with the playhead-advance charge gate below it double-penalizes the same visit.
 
@@ -1335,7 +1342,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         const bool playingAtPass = it->session->avm1ClipPlayingAtExecPass;
         if (credit > 0) {
             // Ruffle's MovieClip::run_frame_avm1 increments the entry count and applies the
-            // current frame's tags only when this clip is playing. Still run the Session frame
+            // current frame's tags only when this clip is playing. Still run the AvmSession frame
             // pass for a stopped level: its own stopped-root path advances any playing child
             // clips in the global execution list while leaving this root's timeline parked.
             const auto entriesBefore = it->session->avm1FrameEntries;
@@ -1419,9 +1426,9 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         // A stopped root still receives each host player-frame visit. The advance dispatch above
         // already ran either the re-run (stopped level clip) or the whole-frame advance for this visit.
         // A crediting advance leaves the level's own `currentFrame` debug key at whatever
-        // `Session::refreshBoundTimeline` last stamped, and its explicit-navigation branch
-        // (`src/session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`, which a goto sets at
-        // `src/session_playhead.cpp:891`) restamps only while the stored tick is behind - so once
+        // `AvmSession::refreshBoundTimeline` last stamped, and its explicit-navigation branch
+        // (`src/avm_session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`, which a goto sets at
+        // `src/avm_session_playhead.cpp:891`) restamps only while the stored tick is behind - so once
         // the level ran its own `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) the
         // key kept answering 4 three host frames in while the clip's tick had reached the goto
         // target, the reference's `avm1.clip._level3.currentFrame` 7 (`duel-c10.probe.txt`).
@@ -1440,8 +1447,8 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         // `width` 559.6 and `height` 139.05 at probe 10 while NSR answers 0 there and had answered 8 at the
         // first post-click dump (debug-tmp/duel-rk-revert4.txt), so something UNPLACES them. This record names
         // the visit where the count moves without touching behavior: `c/p` is the level root's children over its
-        // children carrying `__timelinePlaced` (src/session_timeline.cpp:939 sets that flag, the cached-refresh
-        // sweep at src/session_timeline.cpp:551 and the absent-placement sweep at :1328 clear it).
+        // children carrying `__timelinePlaced` (src/avm_session_timeline.cpp:939 sets that flag, the cached-refresh
+        // sweep at src/avm_session_timeline.cpp:551 and the absent-placement sweep at :1328 clear it).
         if (NSR_TRACE_ENABLED("NSR_TRACE_LEVEL_PLACEMENT")) {
             const auto placementDigest = [](const AvmObjectPtr &root) {
                 if (!root)
@@ -1475,7 +1482,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                 " adv=" + std::to_string(it->session->quietRefreshAdvancedChildren) +
                 // How many PLACEMENTS the level's parsed timeline has AT its current tick: non-zero
                 // with `c/p=n/0` means the bind walk skipped the parked frame while a zero count means
-                // the loader dropped that frame's tags (src/session_timeline.cpp:462 reads the same map).
+                // the loader dropped that frame's tags (src/avm_session_timeline.cpp:462 reads the same map).
                 " plc=" + std::to_string(!it->session->movie || it->session->movie->timeline.frames.empty()
                     ? -1
                     : int(it->session->movie->timeline
@@ -1485,7 +1492,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
     }
 }
 
-void Session::appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass) {
+void AvmSession::appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass) {
     for (auto &entry : avm1DeferredLoadedLevelFrameScripts) {
         entry.order = ++avm1DeferredFrameScriptOrder;
         entry.afterPlayerPass = afterPlayerPass;
@@ -1494,7 +1501,7 @@ void Session::appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass) {
     avm1DeferredLoadedLevelFrameScripts.clear();
 }
 
-void Session::dispatchAvm1TargetClipLoadEvents() {
+void AvmSession::dispatchAvm1TargetClipLoadEvents() {
     for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
         if (!it->targetClip || !it->targetClipLoadEventPending || !it->session ||
             it->session->avm1FirstLevelFramePending || !it->targetObject)
@@ -1507,7 +1514,7 @@ void Session::dispatchAvm1TargetClipLoadEvents() {
     }
 }
 
-void Session::dispatchAvm1XmlLoadEvents() {
+void AvmSession::dispatchAvm1XmlLoadEvents() {
     std::vector<Avm1PendingXmlLoad> ready;
     for (auto it = avm1PendingXmlLoads.begin();
          it != avm1PendingXmlLoads.end();) {
@@ -1535,7 +1542,7 @@ void Session::dispatchAvm1XmlLoadEvents() {
             (*callable)->call(load.document, {load.success});
     }
 
-    QVector<std::shared_ptr<Session>> loadedSessions;
+    QVector<std::shared_ptr<AvmSession>> loadedSessions;
     for (auto it = avm1LoadedLevels.cbegin();
          it != avm1LoadedLevels.cend(); ++it)
         if (it->session)
@@ -1544,7 +1551,7 @@ void Session::dispatchAvm1XmlLoadEvents() {
         loaded->dispatchAvm1XmlLoadEvents();
 }
 
-void Session::finalizeAvm1LevelInstantiations() {
+void AvmSession::finalizeAvm1LevelInstantiations() {
     for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
         if (!it->session || !it->session->avm1LevelInstantiatedThisVisit)
             continue;
@@ -1571,7 +1578,7 @@ void Session::finalizeAvm1LevelInstantiations() {
     }
 }
 
-bool Session::gotoLabel(const QString &label, bool play) {
+bool AvmSession::gotoLabel(const QString &label, bool play) {
     if (!movie)
         return false;
     const auto frame = movie->frameIndexForLabel(label);
@@ -1611,7 +1618,7 @@ bool Session::gotoLabel(const QString &label, bool play) {
         "navigated to label " + label.toStdString() + " frame " + std::to_string(tick + 1));
     return true;
 }
-void Session::save(const QString &path) const {
+void AvmSession::save(const QString &path) const {
     if (!movie || !paused)
         fail("Save states require a loaded movie that is currently paused.");
     const auto pauseReasonName = [this] {
@@ -1707,7 +1714,7 @@ void Session::save(const QString &path) const {
     if (file.write(data) != data.size() || !file.commit())
         fail("Cannot write save state");
 }
-void Session::restore(const QString &path) {
+void AvmSession::restore(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         fail(file.errorString());
@@ -1740,7 +1747,7 @@ void Session::restore(const QString &path) {
     }
     if (!QFileInfo::exists(swfPath))
         fail("The original SWF is missing; place it beside the saved runnable/state.");
-    Session restored;
+    AvmSession restored;
     restored.open(swfPath);
     if (QString::fromLatin1(restored.movie->hash) != o["sha256"].toString())
         fail("The SWF has changed; this state belongs to a different file.");

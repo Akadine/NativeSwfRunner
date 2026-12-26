@@ -45,7 +45,7 @@ enum class PauseReason { Startup, Runner, Game, Unsupported };
 struct SessionExecutionMetrics {
     /** Enable counter updates; disabled during ordinary playback. */
     bool enabled = false;
-    /** Count frame-clock iterations actually entered by Session::advance. */
+    /** Count frame-clock iterations actually entered by AvmSession::advance. */
     uint64_t simulationTicks = 0;
     /** Count validated AVM1 records that reached runtime dispatch. */
     uint64_t avm1ActionDispatches = 0;
@@ -74,18 +74,20 @@ struct SessionExecutionMetrics {
     uint64_t rootNavigationRefreshCalls = 0;
     /** Count gotos whose equivalent authored frames skipped display-list rebinding. */
     uint64_t timelineBindSkips = 0;
+    uint64_t targetSessionFastPathHits = 0;
+    uint64_t targetSessionFallbackSearches = 0;
     /** Per-opcode costs are collected only with NSR_PROFILE_AVM1_OPCODE_COSTS. */
     std::array<uint64_t, 256> avm1OpcodeNanoseconds{};
     std::array<uint64_t, 256> avm1OpcodeSamples{};
 };
-class Session {
+class AvmSession {
   public:
-    Session() = default;
-    Session(Session &&) = default;
-    Session &operator=(Session &&) = default;
-    Session(const Session &) = delete;
-    Session &operator=(const Session &) = delete;
-    ~Session();
+    AvmSession() = default;
+    AvmSession(AvmSession &&) = default;
+    AvmSession &operator=(AvmSession &&) = default;
+    AvmSession(const AvmSession &) = delete;
+    AvmSession &operator=(const AvmSession &) = delete;
+    ~AvmSession();
     std::unique_ptr<Movie> movie;
     std::unique_ptr<NativeCompiler> compiler;
     CompileResult compilation;
@@ -332,11 +334,11 @@ class Session {
   private:
     /** Collect visible runtime placements in paint order for drawing and picking. */
     QVector<RuntimeRenderItem> runtimeRenderItems(const AvmObjectPtr &root) const;
-    Session *findLoadedAvm1LevelSession(int levelId);
-    Session *findAvm1TargetSession(const AvmObjectPtr &object);
+    AvmSession *findLoadedAvm1LevelSession(int levelId);
+    AvmSession *findAvm1TargetSession(const AvmObjectPtr &object);
     AvmObjectPtr currentAvm1Target();
     QPair<AvmObjectPtr, QString> resolveAvm1PathVariable(const QString &name);
-    QPair<Session *, QString> resolveAvm1RootVariable(const QString &name);
+    QPair<AvmSession *, QString> resolveAvm1RootVariable(const QString &name);
     void storeAvm1Variable(const QString &name, const AvmValue &value);
     AvmValue readAvm1Variable(const QString &name);
     void setAvm1ActionTarget(const AvmValue &target,
@@ -393,21 +395,21 @@ class Session {
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
     bool navigateAvm1LoadedLevel(
-        Session &loaded, int levelId, const QString &levelName,
+        AvmSession &loaded, int levelId, const QString &levelName,
         const QString &targetPath, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play);
     bool enterAvm1LoadedLevelDestination(
-        Session &loaded, int levelId, const QString &levelName,
+        AvmSession &loaded, int levelId, const QString &levelName,
         const AvmObjectPtr &target, uint64_t destination, bool play);
     bool navigateAvm1LoadedLevelAtCurrentFrame(
-        Session &loaded, const AvmObjectPtr &target, bool play);
+        AvmSession &loaded, const AvmObjectPtr &target, bool play);
     bool avm1LoadedLevelAlreadyEnteredThisHostFrame() const;
     bool navigateAvm1Sprite(
-        Session *targetSession, const AvmObjectPtr &target,
+        AvmSession *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,
         const AvmObjectPtr &baseExecutionTarget, const QString &targetPath);
     bool enterAvm1SpriteDestination(
-        Session *targetSession, const Timeline &sprite,
+        AvmSession *targetSession, const Timeline &sprite,
         const AvmObjectPtr &target, uint16_t characterId,
         uint64_t destination, bool destinationClamped,
         bool reuseBoundFrames, uint64_t foldFromFrame,
@@ -464,15 +466,15 @@ class Session {
     bool executeAvm1TimelineRuntimeGroup(
         const VmInstruction &instruction, uint64_t actionTick,
         const std::function<AvmObjectPtr()> &currentTarget,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     bool executeAvm1StopRuntimeOperation(
         const std::function<AvmObjectPtr()> &currentTarget,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession);
     bool executeAvm1PlayRuntimeOperation(
         const std::function<AvmObjectPtr()> &currentTarget,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession);
     bool executeAvm1FrameStepRuntimeOperation(
         uint8_t sourceOpcode, uint64_t actionTick,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
@@ -552,9 +554,9 @@ class Session {
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
         const std::function<AvmValue()> &pop,
         const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFrameScripts(
-        Session &callSession, const AvmObjectPtr &callTarget,
+        AvmSession &callSession, const AvmObjectPtr &callTarget,
         const QVector<QByteArray> &scripts,
         std::vector<AvmValue> &constantPool, unsigned callDepth);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFrame(
@@ -562,7 +564,7 @@ class Session {
         const AvmObjectPtr &callTarget,
         std::vector<AvmValue> &constantPool, unsigned callDepth,
         bool traceAvm1,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1MethodCallFallbackGroup(
         uint8_t opcode, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, bool traceAvm1,
@@ -632,7 +634,7 @@ class Session {
         const QString &instanceName, int32_t cloneDepth);
     void queueAvm1DynamicCloneInitialFrameScript(
         const AvmObjectPtr &clone, uint16_t character,
-        Session *cloneOwner = nullptr);
+        AvmSession *cloneOwner = nullptr);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1RemoveSpriteFallback(
         const QByteArray &payload, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop,
@@ -641,7 +643,7 @@ class Session {
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1TimelineControlFallbackGroup(
         uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
         const std::function<AvmObjectPtr()> &currentTarget,
-        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+        const std::function<AvmSession *(const AvmObjectPtr &)> &findTargetSession,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     // Set on a session created by a local level load: its reported playhead counts the
@@ -671,7 +673,7 @@ class Session {
             QString targetPath;
         };
         std::shared_ptr<PendingLoad> pending;
-        std::shared_ptr<Session> session;
+        std::shared_ptr<AvmSession> session;
         AvmObjectPtr levelObject;
         AvmObjectPtr targetObject;
         QString targetPath;
@@ -850,7 +852,7 @@ class Session {
         bool freshPlacementEntry = false;
         uint64_t rootFrame = 0;
         int levelId = 0;
-        Session *targetSession = nullptr;
+        AvmSession *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;
         /// Placement-frame birth of a seeked child entry, when the entry came from the
@@ -916,7 +918,7 @@ class Session {
     // `menu-loop-level-reload-demo.swf` answers `avm1.clip._level3.frameEntries` 8 over eight host ticks
     // with `_level3.playing` 1, `host-regeturl-level-demo.swf` answers 1 because its level stops at its
     // own Stop, and rabbitkiller answers 4-8 - while NSR's level session credits once per its OWN credit
-    // (`it->session->advanceFrames(credit)` at src/session_playhead.cpp:933), answering 9, 4 and 91. This
+    // (`it->session->advanceFrames(credit)` at src/avm_session_playhead.cpp:933), answering 9, 4 and 91. This
     // remembers the host sequence that already credited the level so extra credits in the same host frame
     bool avm1LevelEntryCreditedThisHost = false;
     uint64_t avm1LevelEntryHostSequence = 0;
@@ -967,7 +969,7 @@ class Session {
     int nextAvm1TargetClipLoadId = -1;
     std::vector<std::shared_future<void>> avm1LevelLoadTasks;
     // A locally loaded AVM1 level can address the host movie with `_level0/:var`.
-    Session *avm1ParentSession = nullptr;
+    AvmSession *avm1ParentSession = nullptr;
     QHash<QString, TimelineRenderOverride> timelineFrameOverrides;
     TimerScheduler timers;
     mutable uint64_t profileFrameCount = 0;

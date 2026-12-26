@@ -1,14 +1,14 @@
 /**
- * Session runtime helpers shared by the session translation units: the AVM1 opcode
+ * AvmSession runtime helpers shared by the session translation units: the AVM1 opcode
  * profile scope, loaded-movie sound merging, input key decoding, the AVM1 math and
  * editable-text resolvers, timeline matrix and property helpers, and the timeline
  * binding record emitters. They are inline in this internal contract rather than
  * file-local so an opcode host in another unit can call them, and rather than
- * public so session.h stays the runtime contract.
+ * public so avm_session.h stays the runtime contract.
  */
 #pragma once
 
-#include "session.h"
+#include "avm_session.h"
 #include "movie.h"
 #include "logger.h"
 #include <chrono>

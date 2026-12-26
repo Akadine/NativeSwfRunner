@@ -1,4 +1,4 @@
-#include "session.h"
+#include "avm_session.h"
 #include "asset_resolver.h"
 #include "artifact.h"
 #include "audio.h"
@@ -16,6 +16,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QSet>
+#include <array>
 #include <cmath>
 #include <bit>
 #include <chrono>
@@ -26,7 +27,7 @@
 #include <optional>
 #include <unordered_map>
 #include <QJsonArray>
-#include "session_helpers.h"
+#include "avm_session_helpers.h"
 namespace nsr {
 static void unplaceTimelineNode(const AvmObjectPtr &node) {
     node->set("__timelinePlaced", false);
@@ -60,7 +61,7 @@ static void resetFreshTimelineScriptOverrides(const AvmObjectPtr &node) {
     }
 }
 
-void Session::queueAvm1TimelineStreamStopsSubtree(const AvmObjectPtr &target) {
+void AvmSession::queueAvm1TimelineStreamStopsSubtree(const AvmObjectPtr &target) {
     if (!target)
         return;
     // A removed clip takes its nested timeline streams off the stage too; queue
@@ -222,7 +223,7 @@ static bool timelineDepthRemovedBeforePlacement(const Timeline *timeline, uint16
  * the reference removes the whole subtree from the display list and does not run its frame
  * actions while detached. Dynamic objects without a parent chain are left alone.
  */
-bool Session::timelineClipReachableFromRoot(
+bool AvmSession::timelineClipReachableFromRoot(
     const AvmObjectPtr &clip, const AvmObjectPtr &root) const {
     QSet<const AvmObject *> visited;
     auto current = clip;
@@ -250,7 +251,7 @@ bool Session::timelineClipReachableFromRoot(
  * rendered string lives in the bind-time override and can change between frames; clip
  * actions and removal history are excluded by `timelineFramesBindEquivalent` itself.
  */
-bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t fromFrame,
+bool AvmSession::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t fromFrame,
                                          uint64_t toFrame) const {
     if (!movie || fromFrame == toFrame ||
         qEnvironmentVariableIsSet("NSR_DISABLE_TIMELINE_BIND_SKIP") ||
@@ -266,7 +267,7 @@ bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t from
            !hasDynamicText(timeline.frames[size_t(toFrame)]);
 }
 
-void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
+void AvmSession::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
                                    bool queueFrameScripts, uint64_t foldFromFrame,
                                    bool publishDynamicClones, bool deferFrameScriptDrain,
@@ -2069,7 +2070,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 } else if (advanceChildren && playingAtExecPass &&
                            simulationFrameSequence > lastSequence) {
                     // Diagnostic only (env NSR_TRACE_ENTRY_CREDIT): the ONE host-side increment that
-                    // can charge `avm1.clip._levelN.frameEntries`, which src/session_debug.cpp:359
+                    // can charge `avm1.clip._levelN.frameEntries`, which src/avm_session_debug.cpp:359
                     // reads off the placed clip's own `__avm1ClipFrameEntries` property. Print the
                     // gate inputs this visit saw so the counter's owner is named, not inferred.
                     if (NSR_TRACE_ENABLED("NSR_TRACE_ENTRY_CREDIT"))
@@ -2182,7 +2183,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 });
             // Loading into a MovieClip replaces its timeline data and children
             // (`MovieClip::replace_with_movie` in Ruffle), so the host sprite
-            // must not recurse into the old definition after the loaded Session
+            // must not recurse into the old definition after the loaded AvmSession
             // has taken ownership of the target's child timeline.
             if ((!onlySubtree || withinSubtree || child == onlySubtree ||
                  ancestors.contains(child.get())) && !loadedTargetClip)
@@ -2386,10 +2387,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (movieClipChild) {
                     // `refreshBoundTimeline` updates bound instances but does not
                     // manufacture placements. Bind this new MovieClip's descendants
-                    // before its frame-1 action, just as Session::open does for clips
+                    // before its frame-1 action, just as AvmSession::open does for clips
                     // that are present when the movie is first bound.
                     bindAvm1TimelineSubtree(scriptClip, record.characterId);
-                    // On startup, Session::open may bind the display list before
+                    // On startup, AvmSession::open may bind the display list before
                     // running root DoActions that precede every placement. Do not
                     // run this state child's frame-1 actions in that bind-only
                     // pass: the reference queues them behind those root actions.
@@ -2774,7 +2775,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 localTick > 0 && avm1ActionExecutionDepth == 0 &&
                 !pendingAfterScript.isEmpty();
             struct NewChildEntryGuard {
-                Session *session;
+                AvmSession *session;
                 bool active;
                 ~NewChildEntryGuard() {
                     if (!active)
@@ -3039,34 +3040,37 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto characterId = uint16_t(std::clamp(
                     avmNumber(parent->get("characterId")), 0., 65535.));
                 const auto currentFrame = std::max(1., avmNumber(parent->get("currentFrame")));
-                const auto bounds = movie->characterBounds(
-                    characterId, uint64_t(currentFrame - 1.),
-                    avmString(parent->get("__timelineInstanceKey")));
                 // A sprite is a container whose own character box is empty in
                 // this model; the reference's bounds() unions the LIVE child
                 // display list. Folding the character's authored frames here
                 // keeps a stopped container's stale art in the pair (cf27: the
                 // child advances to frame 2 while the parent sits on frame 1).
                 const bool container = movie && movie->sprites.contains(characterId);
-                if (!container && !bounds.isEmpty()) {
-                    for (const auto &corner :
-                         QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
-                                          QPointF(bounds.right(), bounds.top()),
-                                          QPointF(bounds.left(), bounds.bottom()),
-                                          QPointF(bounds.right(), bounds.bottom())}) {
-                        const auto cornerX = std::int32_t(std::llround(corner.x() * 20.));
-                        const auto cornerY = std::int32_t(std::llround(corner.y() * 20.));
-                        const auto mappedX = qint64(chain.mapX(cornerX, cornerY));
-                        const auto mappedY = qint64(chain.mapY(cornerX, cornerY));
-                        if (!acc.set) {
-                            acc.minX = acc.maxX = mappedX;
-                            acc.minY = acc.maxY = mappedY;
-                            acc.set = true;
-                        } else {
-                            acc.minX = std::min(acc.minX, mappedX);
-                            acc.maxX = std::max(acc.maxX, mappedX);
-                            acc.minY = std::min(acc.minY, mappedY);
-                            acc.maxY = std::max(acc.maxY, mappedY);
+                if (!container) {
+                    const auto bounds = movie->characterBounds(
+                        characterId, uint64_t(currentFrame - 1.),
+                        avmString(parent->get("__timelineInstanceKey")));
+                    if (!bounds.isEmpty()) {
+                        const std::array<QPointF, 4> corners = {
+                            QPointF(bounds.left(), bounds.top()),
+                            QPointF(bounds.right(), bounds.top()),
+                            QPointF(bounds.left(), bounds.bottom()),
+                            QPointF(bounds.right(), bounds.bottom())};
+                        for (const auto &corner : corners) {
+                            const auto cornerX = std::int32_t(std::llround(corner.x() * 20.));
+                            const auto cornerY = std::int32_t(std::llround(corner.y() * 20.));
+                            const auto mappedX = qint64(chain.mapX(cornerX, cornerY));
+                            const auto mappedY = qint64(chain.mapY(cornerX, cornerY));
+                            if (!acc.set) {
+                                acc.minX = acc.maxX = mappedX;
+                                acc.minY = acc.maxY = mappedY;
+                                acc.set = true;
+                            } else {
+                                acc.minX = std::min(acc.minX, mappedX);
+                                acc.maxX = std::max(acc.maxX, mappedX);
+                                acc.minY = std::min(acc.minY, mappedY);
+                                acc.maxY = std::max(acc.maxY, mappedY);
+                            }
                         }
                     }
                 }
@@ -3085,6 +3089,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         const auto stageHeight = stage.set ? double(stage.maxY - stage.minY) / 20. : 0.;
         rootObject->set("__timelineAvm1BoundsWidth", stageWidth);
         rootObject->set("__timelineAvm1BoundsHeight", stageHeight);
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
         rootObject->set("__timelineDebugBoundsWidth", stageWidth);
         rootObject->set("__timelineDebugBoundsHeight", stageHeight);
         // Placement surface for the debug probes: `childCount` counts the children actually ON
@@ -3113,11 +3118,102 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             object->set(QStringLiteral("childCount"), double(placed));
         };
+#endif
+        // Accumulate each node's self-bounds into all live ancestors during one
+        // traversal. Each ancestor uses the exact composed DisplayMatrix chain
+        // and Twips corner rounding that `walk` uses, including its 32-level
+        // relative depth limit. Debug builds also compare these results with the
+        // retained direct fold below.
+        constexpr unsigned maxInstanceBoundsDepth = 32;
+        constexpr unsigned maxBoundsWalkDepth = maxInstanceBoundsDepth * 2;
+        std::array<std::array<DisplayMatrix, maxBoundsWalkDepth + 1>,
+                   maxBoundsWalkDepth + 1> relativeChains{};
+        std::array<BoundsAcc *, maxBoundsWalkDepth + 1> activeAccumulators{};
+        std::function<void(const AvmObjectPtr &, unsigned)> stampInstanceBoundsOnce =
+            [&](const AvmObjectPtr &parent, unsigned depth) {
+                if (depth >= maxBoundsWalkDepth)
+                    return;
+                for (size_t i = 0; i < parent->childCount(); ++i) {
+                    const auto child = parent->childAt(i);
+                    if (!isPlaced(child))
+                        continue;
+                    const auto childDepth = depth + 1;
+                    const auto local = localMatrix(child);
+                    const auto firstAncestor = childDepth > maxInstanceBoundsDepth
+                                                   ? childDepth - maxInstanceBoundsDepth
+                                                   : 1u;
+                    for (unsigned ancestor = firstAncestor;
+                         ancestor < childDepth && ancestor <= maxInstanceBoundsDepth;
+                         ++ancestor)
+                        relativeChains[ancestor][childDepth] =
+                            relativeChains[ancestor][childDepth - 1].mul(local);
+                    relativeChains[childDepth][childDepth] = local;
+
+                    BoundsAcc instanceAcc;
+                    if (childDepth <= maxInstanceBoundsDepth)
+                        activeAccumulators[childDepth] = &instanceAcc;
+                    const auto characterId = uint16_t(std::clamp(
+                        avmNumber(child->get("characterId")), 0., 65535.));
+                    const auto currentFrame = std::max(
+                        1., avmNumber(child->get("currentFrame")));
+                    const bool container = movie && movie->sprites.contains(characterId);
+                    if (!container) {
+                        const auto bounds = movie->characterBounds(
+                            characterId, uint64_t(currentFrame - 1.),
+                            avmString(child->get("__timelineInstanceKey")));
+                        if (!bounds.isEmpty()) {
+                            const std::array<QPointF, 4> corners = {
+                                QPointF(bounds.left(), bounds.top()),
+                                QPointF(bounds.right(), bounds.top()),
+                                QPointF(bounds.left(), bounds.bottom()),
+                                QPointF(bounds.right(), bounds.bottom())};
+                            for (unsigned ancestor = firstAncestor;
+                                 ancestor <= childDepth &&
+                                 ancestor <= maxInstanceBoundsDepth;
+                                 ++ancestor) {
+                                auto *acc = activeAccumulators[ancestor];
+                                if (!acc)
+                                    continue;
+                                const auto &chain = relativeChains[ancestor][childDepth];
+                                for (const auto &corner : corners) {
+                                    const auto cornerX = std::int32_t(
+                                        std::llround(corner.x() * 20.));
+                                    const auto cornerY = std::int32_t(
+                                        std::llround(corner.y() * 20.));
+                                    const auto mappedX = qint64(chain.mapX(cornerX, cornerY));
+                                    const auto mappedY = qint64(chain.mapY(cornerX, cornerY));
+                                    if (!acc->set) {
+                                        acc->minX = acc->maxX = mappedX;
+                                        acc->minY = acc->maxY = mappedY;
+                                        acc->set = true;
+                                    } else {
+                                        acc->minX = std::min(acc->minX, mappedX);
+                                        acc->maxX = std::max(acc->maxX, mappedX);
+                                        acc->minY = std::min(acc->minY, mappedY);
+                                        acc->maxY = std::max(acc->maxY, mappedY);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    stampInstanceBoundsOnce(child, childDepth);
+                    if (childDepth <= maxInstanceBoundsDepth) {
+                        child->set("__timelineAvm1BoundsWidth", instanceAcc.set
+                            ? double(instanceAcc.maxX - instanceAcc.minX) / 20. : 0.);
+                        child->set("__timelineAvm1BoundsHeight", instanceAcc.set
+                            ? double(instanceAcc.maxY - instanceAcc.minY) / 20. : 0.);
+                        activeAccumulators[childDepth] = nullptr;
+                    }
+                }
+            };
+        stampInstanceBoundsOnce(rootObject, 0);
         // The AVM `_width`/`_height` getters answer local_bounds — the node's OWN
         // matrix composed into the live child chain — while the debug surface's
         // per-node pair answers bounds() with an identity chain (the reference
-        // worker's `node.bounds(BoundsMode::Script)`). Keep both folds: a stopped
-        // container's stale authored frame must not leak into the debug pair.
+        // worker's `node.bounds(BoundsMode::Script)`).
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
+        // Keep the direct diagnostic fold: it also stamps the independent
+        // identity-chain bounds, global positions, and child-list scalars.
         std::function<void(const AvmObjectPtr &, const DisplayMatrix &, unsigned)> stampInstanceBounds =
             [&](const AvmObjectPtr &parent, const DisplayMatrix &chain, unsigned depth) {
                 if (depth >= 32)
@@ -3138,6 +3234,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     child->set("__timelineDebugY", double(global.ty) / 20.);
                     BoundsAcc scriptAcc;
                     walk(child, local, scriptAcc, 0);
+                    const auto expectedWidth = scriptAcc.set
+                        ? double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.;
+                    const auto expectedHeight = scriptAcc.set
+                        ? double(scriptAcc.maxY - scriptAcc.minY) / 20. : 0.;
+                    Q_ASSERT(avmNumber(child->get("__timelineAvm1BoundsWidth")) == expectedWidth);
+                    Q_ASSERT(avmNumber(child->get("__timelineAvm1BoundsHeight")) == expectedHeight);
                     child->set("__timelineAvm1BoundsWidth", scriptAcc.set ?
                         double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.);
                     child->set("__timelineAvm1BoundsHeight", scriptAcc.set ?
@@ -3153,15 +3255,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
             };
         stampInstanceBounds(rootObject, DisplayMatrix{}, 0);
+#endif
         // The level session's own root IS the loaded level's clip, and its scalars are what the
         // host publishes under `avm1.clip._levelN`, so the count answers here; the stage root is
         // skipped because tests/runtime_tests.cpp pins ActionEnumerate over the root's enumerable
         // AVM1 keys.
         // The root object's own enumerable key set is pinned by tests/runtime_tests.cpp, so the
         // level clips below are stamped from the host's level map instead.
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
         for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it)
             if (it->levelObject)
                 stampChildSurface(it->levelObject);
+#endif
         if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "root bounds twips=" + std::to_string(stage.minX) + "," +

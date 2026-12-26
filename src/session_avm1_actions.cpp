@@ -2,11 +2,11 @@
  * AVM1 action execution: the action-record host split out of the session runtime. The
  * member stays whole here because it is one member whose switch already dispatches to
  * the shared VM handlers, so this unit is sized by the host rather than cut around it.
- * The helpers it calls live in session_helpers.h, which the playhead and the tag side
+ * The helpers it calls live in avm_session_helpers.h, which the playhead and the tag side
  * share.
  */
 
-#include "session.h"
+#include "avm_session.h"
 #include "asset_resolver.h"
 #include "artifact.h"
 #include "audio.h"
@@ -32,12 +32,12 @@
 #include <numbers>
 #include <optional>
 #include <QJsonArray>
-#include "session_helpers.h"
+#include "avm_session_helpers.h"
 #include "session_avm1_actions_helpers.h"
 
 namespace nsr {
 
-void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
+void AvmSession::drainDeferredFrameScripts(bool includePostPlayerEntries,
                                         bool includeAfterChildPassEntries,
                                         uint64_t beforeRootTagOrder,
                                         bool loadedLevelEntriesOnly,
@@ -45,7 +45,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
-    const auto collectLoadedSessionEntries = [this](Session &loadedSession,
+    const auto collectLoadedSessionEntries = [this](AvmSession &loadedSession,
                                                      bool afterPlayerPass) {
         for (auto childEntry = loadedSession.avm1DeferredFrameScripts.begin();
              childEntry != loadedSession.avm1DeferredFrameScripts.end();) {
@@ -392,7 +392,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     avm1DrainingDeferredFrameScripts = false;
 }
 
-bool Session::executeActionRecords(const QVector<ActionRecord> &records,
+bool AvmSession::executeActionRecords(const QVector<ActionRecord> &records,
                                   std::vector<AvmValue> inheritedConstantPool,
                                   AvmObjectPtr target,
                                   std::vector<AvmValue> *sharedStack,

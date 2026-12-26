@@ -1,4 +1,4 @@
-#include "session.h"
+#include "avm_session.h"
 #include "asset_resolver.h"
 #include "artifact.h"
 #include "audio.h"
@@ -25,7 +25,7 @@
 #include <optional>
 #include <thread>
 #include <QJsonArray>
-#include "session_helpers.h"
+#include "avm_session_helpers.h"
 namespace nsr {
 namespace {
 // A local SWF is already fully present, but expensive timelines can still
@@ -40,7 +40,7 @@ constexpr uint64_t kAvm1PreloadTagsPerFrame = 800;
 constexpr size_t kMaxAvm1TimelineBindings = 65536;
 }
 
-uint64_t Session::avm1RootFramesLoaded() const {
+uint64_t AvmSession::avm1RootFramesLoaded() const {
     if (!movie)
         return 0;
     const auto &ends = movie->timeline.frameTagEnds;
@@ -52,7 +52,7 @@ uint64_t Session::avm1RootFramesLoaded() const {
                               std::distance(ends.cbegin(), loadedEnd));
 }
 
-void Session::advanceAvm1RootPreload() {
+void AvmSession::advanceAvm1RootPreload() {
     if (!movie || movie->timeline.frameTagEnds.empty())
         return;
     const auto lastFrameEnd = movie->timeline.frameTagEnds.back();
@@ -60,7 +60,7 @@ void Session::advanceAvm1RootPreload() {
         lastFrameEnd, avm1PreloadedRootTags + kAvm1PreloadTagsPerFrame);
 }
 
-QString Session::capabilityState() const {
+QString AvmSession::capabilityState() const {
     if (!movie)
         return "empty";
     if (playable)
@@ -70,12 +70,12 @@ QString Session::capabilityState() const {
     return "unsupported";
 }
 
-Session::~Session() {
+AvmSession::~AvmSession() {
     waitForAvm1LevelLoadTasks();
 }
 
 /** Return elapsed real time since this AVM1 player session began or was restored. */
-uint64_t Session::avm1ElapsedMilliseconds() const {
+uint64_t AvmSession::avm1ElapsedMilliseconds() const {
     if (avm1ParentSession)
         return avm1ParentSession->avm1ElapsedMilliseconds();
     if (avm1ClockStart == std::chrono::steady_clock::time_point{})
@@ -86,7 +86,7 @@ uint64_t Session::avm1ElapsedMilliseconds() const {
 }
 
 /** Read AVM1 `GetTime` as elapsed milliseconds since Player startup. */
-uint64_t Session::avm1ReadClockMilliseconds() {
+uint64_t AvmSession::avm1ReadClockMilliseconds() {
     const auto value = uint32_t(avm1ElapsedMilliseconds());
     if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_GETTIME"))
         Logger::global().scoped("avm1.time").debug(
@@ -101,7 +101,7 @@ uint64_t Session::avm1ReadClockMilliseconds() {
  * hashed once. All arithmetic wraps in 32-bit two's-complement form, and the
  * signed right shifts keep the sign, exactly as the reference generator does.
  */
-uint32_t Session::avm1RandomDraw() {
+uint32_t AvmSession::avm1RandomDraw() {
     // Loaded levels are part of the same AVM1 player (and Ruffle's Player owns
     // one AvmRng for every level), so their actions consume the host stream.
     if (avm1ParentSession)
@@ -136,7 +136,7 @@ uint32_t Session::avm1RandomDraw() {
     return result & 0x7fffffffu;
 }
 
-void Session::open(const QString &path, bool compileNative) {
+void AvmSession::open(const QString &path, bool compileNative) {
     waitForAvm1LevelLoadTasks();
     auto logger = Logger::global().scoped("session");
     levelSession = false;
@@ -178,7 +178,7 @@ void Session::open(const QString &path, bool compileNative) {
     openPreparedMovie(path, compileNative, std::move(next), executionStart);
 }
 
-void Session::openPreparedMovie(
+void AvmSession::openPreparedMovie(
     const QString &path, bool compileNative, std::unique_ptr<Movie> next,
     std::chrono::steady_clock::time_point startedAt) {
     auto logger = Logger::global().scoped("session");
@@ -1284,7 +1284,7 @@ void Session::openPreparedMovie(
                 " avm2-startup=" + std::to_string(avm2Probed));
 }
 
-std::optional<long long> Session::firstOpcodeLookupMs() const {
+std::optional<long long> AvmSession::firstOpcodeLookupMs() const {
     std::optional<long long> result;
     for (const auto &runtime : avm2Runtimes) {
         if (!runtime)
@@ -1296,14 +1296,14 @@ std::optional<long long> Session::firstOpcodeLookupMs() const {
     return result;
 }
 
-void Session::setExecutionMetricsEnabled(bool enabled) {
+void AvmSession::setExecutionMetricsEnabled(bool enabled) {
     metrics.enabled = enabled;
     for (const auto &runtime : avm2Runtimes)
         if (runtime)
             runtime->setInstructionMetricsEnabled(enabled);
 }
 
-uint64_t Session::avm2InstructionDispatchCount() const {
+uint64_t AvmSession::avm2InstructionDispatchCount() const {
     uint64_t count = 0;
     for (const auto &runtime : avm2Runtimes)
         if (runtime)
@@ -1311,7 +1311,7 @@ uint64_t Session::avm2InstructionDispatchCount() const {
     return count;
 }
 
-QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &renderRoot) const {
+QVector<RuntimeRenderItem> AvmSession::runtimeRenderItems(const AvmObjectPtr &renderRoot) const {
     QVector<RuntimeRenderItem> runtimeItems;
     QHash<QString, uint16_t> linkedClasses;
     for (auto it = movie->symbolClasses.cbegin(); it != movie->symbolClasses.cend(); ++it)
@@ -1460,7 +1460,7 @@ QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &rende
     return runtimeItems;
 }
 
-QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
+QImage AvmSession::renderFrame(QSize size, int asset, bool transparentBackground,
                             unsigned levelDepth) const {
     if (!movie)
         return {};
@@ -1564,11 +1564,11 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
     }
     return frame;
 }
-void Session::clearTimelineCaches() {
+void AvmSession::clearTimelineCaches() {
     timelineParentCaches.clear();
 }
 
-void Session::close() {
+void AvmSession::close() {
     Logger::global().scoped("session").debug("closing session");
     compiler.reset();
     avm2Runtimes.clear();
@@ -1618,7 +1618,7 @@ void Session::close() {
     timelineFrameOverrides.clear();
 }
 
-bool Session::loadAvm1Level(int level, const QString &url) {
+bool AvmSession::loadAvm1Level(int level, const QString &url) {
     if (!movie || level <= 0 || url.isEmpty())
         return false;
 
@@ -1729,7 +1729,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     return true;
 }
 
-bool Session::loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target) {
+bool AvmSession::loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target) {
     if (!movie || !target || target == avm1Root)
         return false;
     if (url.isEmpty()) {
@@ -1813,7 +1813,7 @@ bool Session::loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target)
     return true;
 }
 
-void Session::unloadAvm1TargetClip(const AvmObjectPtr &target) {
+void AvmSession::unloadAvm1TargetClip(const AvmObjectPtr &target) {
     if (!target)
         return;
     QList<int> loadedIds;
@@ -1824,7 +1824,7 @@ void Session::unloadAvm1TargetClip(const AvmObjectPtr &target) {
         unloadAvm1Level(loadedId);
 }
 
-bool Session::loadAvm1Xml(const AvmObjectPtr &document, const QString &url) {
+bool AvmSession::loadAvm1Xml(const AvmObjectPtr &document, const QString &url) {
     if (!movie || !document || url.isEmpty())
         return false;
     document->set(QStringLiteral("loaded"), false);
@@ -1847,19 +1847,19 @@ bool Session::loadAvm1Xml(const AvmObjectPtr &document, const QString &url) {
     return true;
 }
 
-void Session::waitForAvm1LevelLoadTasks() {
+void AvmSession::waitForAvm1LevelLoadTasks() {
     for (const auto &task : avm1LevelLoadTasks)
         task.wait();
     avm1LevelLoadTasks.clear();
 }
 
-void Session::pollAvm1LevelLoads() {
+void AvmSession::pollAvm1LevelLoads() {
     for (const auto &task : avm1LevelLoadTasks)
         task.wait();
     completeAvm1LevelLoads();
 }
 
-void Session::completeAvm1LevelLoads() {
+void AvmSession::completeAvm1LevelLoads() {
     // QHash<int> iteration order is process-random; loaded-level completion
     // order feeds the shared deferred-order counter and first-open binding,
     // so entry counts drifted between runs (Wanze recurring pins flapped 10/11).
@@ -1891,7 +1891,7 @@ void Session::completeAvm1LevelLoads() {
             continue;
         }
 
-        auto loaded = std::make_shared<Session>();
+        auto loaded = std::make_shared<AvmSession>();
         loaded->levelSession = true;
         loaded->avm1ParentSession = this;
         loaded->avm1TargetPath = targetClip
@@ -1997,7 +1997,7 @@ void Session::completeAvm1LevelLoads() {
     }
 }
 
-bool Session::loadAvm1Variables(const QString &url, const AvmValue &target) {
+bool AvmSession::loadAvm1Variables(const QString &url, const AvmValue &target) {
     if (!movie || url.isEmpty())
         return false;
     auto targetObject = std::holds_alternative<std::monostate>(target)
@@ -2059,7 +2059,7 @@ bool Session::loadAvm1Variables(const QString &url, const AvmValue &target) {
     return true;
 }
 
-void Session::unloadAvm1Level(int level) {
+void AvmSession::unloadAvm1Level(int level) {
     const auto it = avm1LoadedLevels.find(level);
     if (it == avm1LoadedLevels.end())
         return;
@@ -2084,12 +2084,12 @@ void Session::unloadAvm1Level(int level) {
         avm1Root->remove(levelName);
     avm1LoadedLevels.erase(it);
 }
-AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const {
+AvmValue AvmSession::avm2GlobalProperty(size_t runtime, const QString &name) const {
     if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
         return std::monostate{};
     return avm2Runtimes[runtime]->globalProperty(name);
 }
-AvmValue Session::avm1GlobalProperty(const QString &name) const {
+AvmValue AvmSession::avm1GlobalProperty(const QString &name) const {
     const auto global = avm1Globals.constFind(name);
     if (global != avm1Globals.cend())
         return global.value();
@@ -2104,7 +2104,7 @@ AvmValue Session::avm1GlobalProperty(const QString &name) const {
 // reference keeps the two apart: script variables live in the clip's own scope,
 // so a name a script assigned wins over the display list's binding. Rebinding an
 // earlier alias is still required, since the display list is rebuilt every frame.
-void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
+void AvmSession::bindAvm1InstanceName(const AvmObjectPtr &parent,
                                    const QString &name,
                                    const AvmObjectPtr &child) {
     if (!parent || name.isEmpty() || !child ||
@@ -2126,7 +2126,7 @@ void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
     child->set("__timelineBoundName", name);
 }
 
-void Session::bindAvm1TimelineSubtree(const AvmObjectPtr &parentRoot,
+void AvmSession::bindAvm1TimelineSubtree(const AvmObjectPtr &parentRoot,
                                      uint16_t characterId) {
     if (!parentRoot || !movie)
         return;
@@ -2208,7 +2208,7 @@ void Session::bindAvm1TimelineSubtree(const AvmObjectPtr &parentRoot,
     bind(parentRoot, characterId, parentKey, 0);
 }
 
-void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
+void AvmSession::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
                                                   uint16_t characterId) {
     if (!clone || !movie)
         return;
@@ -2252,7 +2252,7 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
     queueEntries(clone, characterId, parentKey, 0);
 }
 
-AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
+AvmObjectPtr AvmSession::resolveAvm1TargetObject(const AvmValue &target,
                                               const AvmObjectPtr &contextTarget) {
     if (const auto object = std::get_if<AvmObjectPtr>(&target); object && *object)
         return *object == avm1Root || (*object)->contains("__timelineOwner") ||
@@ -2330,7 +2330,7 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
         if (match.hasMatch() && (digits.isEmpty() || digits == "-"))
             levelOk = true;
         if (levelOk) {
-            Session *host = this;
+            AvmSession *host = this;
             while (host->avm1ParentSession)
                 host = host->avm1ParentSession;
             if (levelId == 0) {
@@ -2393,14 +2393,14 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                : AvmObjectPtr{};
 }
 
-uint64_t Session::nextAvm1ClipExecutionSequence() {
+uint64_t AvmSession::nextAvm1ClipExecutionSequence() {
     auto *player = this;
     while (player->avm1ParentSession)
         player = player->avm1ParentSession;
     return ++player->avm1ClipExecutionSequence;
 }
 
-QPair<AvmObjectPtr, QString> Session::resolveAvm1TextFieldBinding(
+QPair<AvmObjectPtr, QString> AvmSession::resolveAvm1TextFieldBinding(
     const AvmObjectPtr &scope, const QString &variableName) {
     if (!scope || variableName.isEmpty())
         return {};
@@ -2422,7 +2422,7 @@ QPair<AvmObjectPtr, QString> Session::resolveAvm1TextFieldBinding(
     return {target, property};
 }
 
-void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
+void AvmSession::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
                                              uint16_t characterId) {
     if (!movie || !scope)
         return;
@@ -2449,7 +2449,7 @@ void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
             initial->toStdString());
 }
 
-void Session::syncFocusedEditableTextVariable() {
+void AvmSession::syncFocusedEditableTextVariable() {
     if (!movie || !avm1Root)
         return;
     const auto characterId = movie->editableTextTargetId();
@@ -2477,7 +2477,7 @@ void Session::syncFocusedEditableTextVariable() {
             value.toStdString());
 }
 
-std::vector<SoundEvent> Session::takeSoundEvents() {
+std::vector<SoundEvent> AvmSession::takeSoundEvents() {
     std::vector<SoundEvent> events = std::move(timelineSoundEvents);
     timelineSoundEvents.clear();
     if (std::any_of(events.cbegin(), events.cend(), [](const SoundEvent &event) {
@@ -2531,7 +2531,7 @@ std::vector<SoundEvent> Session::takeSoundEvents() {
     }
     return events;
 }
-QPointF Session::avm1StagePointToLocal(const AvmObjectPtr &object,
+QPointF AvmSession::avm1StagePointToLocal(const AvmObjectPtr &object,
                                        const QPointF &stagePoint) const {
     QVector<AvmObjectPtr> chain;
     auto current = object;
@@ -2570,7 +2570,7 @@ QPointF Session::avm1StagePointToLocal(const AvmObjectPtr &object,
     return invertible ? stageToObject.map(stagePoint) : QPointF{};
 }
 
-QPointF Session::avm1PointerInParentSpace(const AvmObjectPtr &object,
+QPointF AvmSession::avm1PointerInParentSpace(const AvmObjectPtr &object,
                                           const QPointF &stagePoint) const {
     if (!object)
         return stagePoint;
@@ -2589,7 +2589,7 @@ QPointF Session::avm1PointerInParentSpace(const AvmObjectPtr &object,
     return avm1StagePointToLocal(parent, stagePoint);
 }
 
-void Session::updateAvm1DraggedObject() {
+void AvmSession::updateAvm1DraggedObject() {
     if (!avm1DraggedObject || !hasPointerStagePosition)
         return;
     const auto parentPointer =
@@ -2684,7 +2684,7 @@ void Session::updateAvm1DraggedObject() {
  * destinations too, so returning to a cue frame plays it again. A clamped
  * seek parks the playhead without running the last frame's control tags.
  */
-void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
+void AvmSession::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
                                      uint64_t frame, bool clamped) {
     if (sprite.frameSounds.isEmpty() && sprite.streamSoundIndices.isEmpty())
         return;
@@ -2732,7 +2732,7 @@ void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &s
 }
 
 /** @brief Collect root and placed sprite cues that ordinary playback entered. */
-void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
+void AvmSession::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     if (!movie)
         return;
     if (includeRootTimeline) {
@@ -2799,7 +2799,7 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
         }
     }
 }
-void Session::queueButtonSounds(uint16_t buttonId, int transition) {
+void AvmSession::queueButtonSounds(uint16_t buttonId, int transition) {
     if (!movie || transition < 0)
         return;
     const auto sounds = movie->buttonSounds.value(buttonId);
@@ -2809,7 +2809,7 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
     if (cue.soundId && movie->sounds.contains(cue.soundId))
         timelineSoundEvents.push_back(timelineSoundEvent(cue));
 }
-bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
+bool AvmSession::runFrameScript(uint64_t frame, bool playerFrameEntry,
                              bool executeFrameActions) {
     if (!movie)
         return true;
@@ -2963,7 +2963,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
     }
     return complete;
 }
-bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
+bool AvmSession::dispatchClipActions(uint32_t mask, int keyCode) {
     if (!movie)
         return true;
     QVector<ClipActionSet> sets;
@@ -2972,7 +2972,7 @@ bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
     return dispatchClipActions(sets, mask, keyCode);
 }
 
-bool Session::dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
+bool AvmSession::dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
                                   int keyCode, AvmObjectPtr target) {
     bool complete = true;
     for (const auto &set : sets) {
@@ -2993,7 +2993,7 @@ bool Session::dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t m
     }
     return complete;
 }
-bool Session::dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode) {
+bool AvmSession::dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode) {
     if (!movie || !avm1Root || !avm2Runtimes.empty())
         return true;
     bool complete = true;

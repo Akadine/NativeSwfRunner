@@ -4269,7 +4269,7 @@ button2_ordered_conditions = button2_tag(
     27, b'', [(0x0004, bytes([6, 0])), (0x0008, bytes([7, 0]))]) + tag(1)
 (out/'button2-ordered-conditions-demo.swf').write_bytes(swf(movie(button2_ordered_conditions)))
 # Button2 state-specific actions: the same hit target has distinct press and
-# release handlers so Session input can prove condition filtering and ordering.
+# release handlers so AvmSession input can prove condition filtering and ordering.
 button2_state_record = bytes([0x0f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0, 0])
 button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       button2_tag(99, button2_state_record[:-1],
@@ -4831,7 +4831,7 @@ sibling_movie = (
     doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-sibling-doaction-goto-order-demo.swf').write_bytes(
     swf(movie(sibling_movie, frames=1)))
-# The root-timeline variant pins the same rule for Session::runFrameScript: its two
+# The root-timeline variant pins the same rule for AvmSession::runFrameScript: its two
 # sibling DoAction tags must finish before the queued root and child entries drain.
 root_sibling_child_sprite = tag(
     39, u16(176) + u16(2) +
@@ -6746,7 +6746,7 @@ reget_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
 # execution list enters that level once per host player frame and `../RuffleTrace core/src/display_
 # object/movie_clip.rs:465-470` accrues `avm1_frame_entries` only inside `if self.playing()`, so the
 # entries climb with the host frames while a stopped level's stay put; NSR instead climbs its level
-# counter with `advanceFrames(credit)` (src/session_playhead.cpp:933), which rabbitkiller shows as
+# counter with `advanceFrames(credit)` (src/avm_session_playhead.cpp:933), which rabbitkiller shows as
 # `_level2.frameEntries` 88-90 against the reference's 4-8 (`debug-tmp/duel-lvlstop.probe.txt`). The
 # level here has three real frames and no Stop, so the clock also keeps walking.
 # Each level frame carries its own square at a different x extent, so the level clip's content
@@ -7956,7 +7956,7 @@ clone_queue_host_root = (
 # the same movie. The player's global AVM1 list prepends newly instantiated
 # clips, so on subsequent player frames the loaded-level root runs before this
 # host child. Both write the loaded level's x property: the host child should
-# win regardless of its owning Session. This catches per-Session frame passes
+# win regardless of its owning AvmSession. This catches per-AvmSession frame passes
 # that always run host children ahead of loaded-level entries.
 global_order_host_child = swf_builder.addDefineSprite(
     194, 2,

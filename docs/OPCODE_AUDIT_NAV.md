@@ -30,14 +30,14 @@ missing or 1-valued keys in NSR, debug-tmp/duel-rk-child.txt and debug-tmp/duel-
 
 ## Measured RULED OUT (neutral) attempts (all REVERTED to the committed tree)
 
-1. Same-frame replacement in `timelineDepthRemovedOnFrame` (`src/session_timeline.cpp:98`): a frame that removes a
+1. Same-frame replacement in `timelineDepthRemovedOnFrame` (`src/avm_session_timeline.cpp:98`): a frame that removes a
    depth and re-places it was treated as present. Sweep stayed `40 fixtures x 2 engines, 13 failures` with the red
    set equal to debug-tmp/reds-baseline2.txt, and the duel kept `l2c` 0 with `NSR_0x8a_l3` 2 (debug-tmp/sweep-samerep.txt,
    debug-tmp/reds-samerep.txt, debug-tmp/duel-rk-same.txt).
 2. Re-running the level's current frame script after `advanceFrames(credit)` when the host navigated it
-   (`src/session_playhead.cpp:973`): `raw_nsr` stayed 3301 and `NSR_0x8a_l3` stayed 2 (debug-tmp/build-navreentry.txt,
+   (`src/avm_session_playhead.cpp:973`): `raw_nsr` stayed 3301 and `NSR_0x8a_l3` stayed 2 (debug-tmp/build-navreentry.txt,
    debug-tmp/duel-rk-navre.txt).
-3. WaitForFrame skip through a pending-skip counter consumed by the dispatcher (`src/session.h`,
+3. WaitForFrame skip through a pending-skip counter consumed by the dispatcher (`src/avm_session.h`,
    `src/session_avm1_actions.cpp:485`, `src/session_avm1_actions_helpers.cpp:2095`): on the new
    `tests/fixtures/wait-frame-operand-shape.swf` the reference answers `avm1.clip._root.currentFrame` 1 with
    `frameEntries` 6 while NSR still answers 2 / 7 (debug-tmp/duel-waitoperand2.txt). The skip predicate NSR computes is

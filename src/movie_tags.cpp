@@ -2227,7 +2227,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));
                 }
                 // Button records and action conditions are now retained and
-                // dispatched by Session. Keep the capability warning only for
+                // dispatched by AvmSession. Keep the capability warning only for
                 // genuinely incomplete button payloads so archive diagnostics
                 // distinguish unsupported behavior from ordinary buttons.
                 const auto hasActionRecords = std::any_of(

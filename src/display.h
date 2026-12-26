@@ -23,7 +23,7 @@ QRectF displayTargetRect(QSizeF stageSize, QSizeF viewportSize, DisplayScaleMode
 
 // The runner talks to the game screen through this small surface contract.
 // A nested canvas, terminal renderer, or remote view can replace the Qt
-// implementation without changing Movie or Session.
+// implementation without changing Movie or AvmSession.
 class DisplaySurface {
   public:
     virtual ~DisplaySurface() = default;

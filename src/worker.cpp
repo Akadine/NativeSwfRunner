@@ -3,7 +3,7 @@
 #include "artifact.h"
 #include "logger.h"
 #include "runnable.h"
-#include "session.h"
+#include "avm_session.h"
 #include "worker_frame.h"
 #include "worker_viewport.h"
 #include <QBuffer>
@@ -29,7 +29,7 @@ static void reply(QTextStream &out, const QJsonObject &object) {
 // The reference worker reports its playhead as a 1-based frame number
 // (`Player.current_frame()`); this session's clock is a 0-based frame index, so
 // every worker reply adds one so a shared probe route compares the same frame.
-static QString workerTick(const Session &session) {
+static QString workerTick(const AvmSession &session) {
     return QString::number(session.tick + 1);
 }
 
@@ -42,7 +42,7 @@ static void sendFrame(const QByteArray &png) {
     output.flush();
 }
 
-static void sendSoundEvents(QTextStream &out, Session &session) {
+static void sendSoundEvents(QTextStream &out, AvmSession &session) {
     for (const auto &event : session.takeSoundEvents()) {
         if (event.action == QStringLiteral("stopStream")) {
             reply(out, {{"type", "stream-stop"}, {"asset", int(event.assetId)}});
@@ -116,7 +116,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
             if (hash != manifest.swfSha256)
                 fail("The runnable's original SWF has changed.");
         }
-        Session session;
+        AvmSession session;
         session.open(sourcePath, compileNative);
         const auto scaleFactor = workerScaleFactorFromValue(
             qEnvironmentVariable("NSR_SWBACKEND_SCALE_FACTOR"));

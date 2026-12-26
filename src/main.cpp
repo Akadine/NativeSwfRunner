@@ -6,7 +6,7 @@
 #include "logger.h"
 #include "runnable.h"
 #include "runtime_audio_mixer.h"
-#include "session.h"
+#include "avm_session.h"
 #include "worker.h"
 #include "worker_client.h"
 #include <QActionGroup>
@@ -50,7 +50,7 @@
 using namespace nsr;
 enum class RunnerState { Idle = 0, Running = 1, Paused = 2 };
 class Window : public QMainWindow {
-    Session session;
+    AvmSession session;
     bool compileNative = true;
     SwfLibrary library{QDir::currentPath(), QCoreApplication::applicationDirPath()};
     QtDisplaySurface *canvas = new QtDisplaySurface;
@@ -1090,7 +1090,7 @@ class Window : public QMainWindow {
         }
     }
     void load(const QString &path) {
-        // Reload can pass session.movie->path directly. Session::open replaces
+        // Reload can pass session.movie->path directly. AvmSession::open replaces
         // that Movie on success, so retain a value copy before opening it.
         const QString gamePath = path;
         guard([&] {
@@ -1307,7 +1307,7 @@ class Window : public QMainWindow {
         statusBar()->showMessage(loaded ? session.movie->path : "Ready");
     }
     void updateTimerInterval() {
-        // This is only the wall-clock sampling cadence. Session::advance scales
+        // This is only the wall-clock sampling cadence. AvmSession::advance scales
         // elapsed simulation time by the selected speed and catches up every
         // due movie frame before the worker renders.
         const auto frameRate = session.movie ? session.movie->swf.fps : 0.;
@@ -1435,7 +1435,7 @@ int main(int argc, char **argv) {
                           << (record.scope.empty() ? "" : " [" + record.scope + "]") << ' '
                           << record.message << '\n';
             });
-            Session s;
+            AvmSession s;
             s.open(QString::fromLocal8Bit(argv[2]), compileNative);
             parsable = true;
             if (NSR_TRACE_ENABLED("NSR_TRACE_LINKAGE")) {
@@ -1798,7 +1798,7 @@ int main(int argc, char **argv) {
                     frames = requested;
                 }
             }
-            Session s;
+            AvmSession s;
             s.open(source, compileNative);
             if (mode == "--debug-frames" &&
                 NSR_TRACE_ENABLED("NSR_DEBUG_LABEL")) {

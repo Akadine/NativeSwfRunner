@@ -331,7 +331,7 @@ bool WorkerClient::dispatchIfIdle() {
     if (decision == WorkerDispatch::Tick) {
         // Keep each worker command to at most one movie frame. A slow game can
         // otherwise accumulate seconds of debt, then monopolize the worker
-        // while Session::advance catches up every elapsed frame before input
+        // while AvmSession::advance catches up every elapsed frame before input
         // and rendering get another turn.
         const auto step = workerCatchUpFrameStepSeconds(
             pendingTickSeconds, pendingTickFrameRate, pendingTickSpeed);

@@ -24,6 +24,11 @@ validated each dialect's branch base and target boundaries.
 
 ## Current migration state
 
+The current Flash runtime host is `AvmSession` (`src/avm_session.*`), keeping
+AVM-specific ownership explicit. Future AVM3 or NES hosts can use separate
+`avm3_session*` and `nes_session*` units rather than growing a generic session
+class across unrelated systems.
+
 `Avm1Program` currently caches decoded action records, including loaded child
 movie frame scripts. Its key combines SWF version and a compact content hash;
 cache hits compare retained source bytes as well, so collisions cannot return a
@@ -148,7 +153,7 @@ use one shared reverse-pop helper to restore source argument order. AVM1
 `CallFunction`, `NewObject`, and `CallMethod` use a companion shared helper that
 preserves their top-of-stack-first argument order after source-level count
 validation.
-AVM1 `GetURL2` also uses a shared two-operand pop helper; Session retains the
+AVM1 `GetURL2` also uses a shared two-operand pop helper; AvmSession retains the
 payload flags and the offline-request diagnostic policy.
 AVM1 Add/Subtract/Multiply/Divide, Modulo, Add2, BitAnd/BitXor,
 Equals/Less/And/Or, StringEquals, StringAdd/StringLess,
@@ -163,18 +168,18 @@ their distinct scope lookup and storage policies in host callbacks.
 the main runtime's MovieClip/display-property policy behind callbacks.
 AVM1 `GetProperty`/`SetProperty` also lower to canonical display-property
 operations. Shared execution owns the target/index/value pop order and read
-result placement; the Session callback retains target resolution, index
+result placement; the AvmSession callback retains target resolution, index
 validation, writable-property mapping, and optional display tracing.
 `DefineLocal` and `DefineLocal2` now share canonical local-definition stack
 handling; AVM1 retains name coercion, active-function-scope insertion,
 existing-global checks, and variable storage policy.
 AVM1 `Enumerate` and `Enumerate2` share canonical operand selection; variable
 name resolution, the undefined end sentinel, and MovieClip property filtering
-remain in the Session policy.
-AVM1 `GetTime` also enters the VM as a host-clock read; the Session supplies
+remain in the AvmSession policy.
+AVM1 `GetTime` also enters the VM as a host-clock read; the AvmSession supplies
 monotonic elapsed milliseconds and the VM places the result on the stack.
 AVM1 `WaitForFrame` and `WaitForFrame2` share frame-wait stack handling; the
-Session retains operand-shape checks and its fully-loaded offline readiness
+AvmSession retains operand-shape checks and its fully-loaded offline readiness
 policy.
 The shared member helpers now own dynamic get/set/delete name conversion and
 stack ordering for AVM1 members plus ABC `setpropertylate` and
@@ -219,7 +224,7 @@ frame advancement and parent-driven Play/Stop policy there.
 cache their decoded strings in the action program. `SetTarget2` enters the same
 canonical navigation host operation with its target supplied dynamically from
 the operand stack. `GotoFrame2` also lowers to navigation; shared execution
-owns its dynamic frame-operand pop while Session validates flags and retains
+owns its dynamic frame-operand pop while AvmSession validates flags and retains
 scene-offset and root-target policy. The main runtime keeps root/child
 navigation and target resolution policy, and nested execution resolves labels
 against its owning child movie and updates its local target path.
@@ -240,8 +245,8 @@ uses the shared AVM1 helper to pop the bound and push its result, with its
 session-seeded PRNG in a host callback. Nested execution retains its existing
 unsupported-action result until that interpreter has its own random-state owner.
 `StopSounds` now enters a canonical audio host operation that queues the
-existing stop-all event in both the main Session and nested interpreter sound
-queues, which the Session drains to the audio host.
+existing stop-all event in both the main AvmSession and nested interpreter sound
+queues, which the AvmSession drains to the audio host.
 StringExtract and MBStringExtract use a shared ternary stack helper
 with the AVM1 evaluator retaining their ToInt32, one-based start, clamping, and
 negative-count-to-end rules. The shared VM handles operand extraction
