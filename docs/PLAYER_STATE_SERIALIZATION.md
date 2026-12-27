@@ -104,12 +104,14 @@ cover continuation after save and the restored worker's first frame.
 
 Ruffle's core currently provides a versioned deterministic scalar header, a
 stable NodeId interner for strong/weak GC pointers, a validated cycle-safe
-archive builder, and a generic two-pass restore path. Tests use a typed codec to
-restore a cyclic graph, with temporary shells held in a rooted vector. Concrete
-AVM/display/runtime codecs, `Player` integration, pending queues, and Ruffle
-worker save/load remain outstanding. This is a foundation, not a full-runtime
-snapshot; the goal remains open until those pieces and cross-process tests are
-complete.
+archive builder, and a generic two-pass restore path. The first production node
+codec is AVM1 `MovieClipReference`: it round-trips narrow/wide UTF-16 path
+storage and records the optional cached-object weak edge. Tests cover its
+round-trip with an unpaired surrogate and the generic cyclic-node restore.
+Remaining AVM1/AVM2/display/runtime codecs, `Player` integration, pending
+queues, and Ruffle worker save/load are outstanding. This is a foundation, not
+a full-runtime snapshot; the goal remains open until those pieces and
+cross-process tests are complete.
 
 ## Acceptance tests
 
