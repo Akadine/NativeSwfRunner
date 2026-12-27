@@ -123,11 +123,11 @@ and checks restored interpreter values plus added bindings in both AVM1 global
 scope environments. This delta currently rejects changes/deletions to baseline
 Playerglobal properties. The active AVM1 clip execution order is saved as
 display-list child-index paths. A per-node tree manifest records character ID,
-depth, name, visibility, transform, and MovieClip playhead scalars; restore
-rejects a target whose manifest differs. This is a validation guard, not a
-display-tree restore codec. AVM2/runtime roots, native wrappers, worker routing,
-and full cross-process continuation tests remain outstanding; this is not yet a
-full-runtime snapshot.
+depth, name, visibility, matrix, and MovieClip playhead scalars; restore reapplies
+matrix values and rejects mismatched topology/name/visibility/playhead state.
+It does not allocate or reconnect display children yet. AVM2/runtime roots,
+native wrappers, worker routing, and full cross-process continuation tests remain
+outstanding; this is not yet a full-runtime snapshot.
 
 ## Acceptance tests
 
