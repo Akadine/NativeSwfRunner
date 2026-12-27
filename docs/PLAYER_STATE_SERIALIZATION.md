@@ -116,10 +116,13 @@ codecs. AVM2/display/runtime codecs, full `Player` integration, pending queues,
 and Ruffle worker save/load remain outstanding. `Player` now exposes scoped AVM1
 object-subgraph capture/restore methods backed by its arena: restore shells are
 kept in a traced temporary vector, and returned roots are stashed in the
-Player's `DynamicRootSet`. The test serializes the archive to JSON, reloads it,
-restores it, and captures it again. This is still not a full-runtime snapshot;
-the goal remains open until complete Player roots, the remaining runtime
-codecs, worker routing, and cross-process continuation tests are complete.
+Player's `DynamicRootSet`. Its archive also stores AVM1 stack, register,
+constant-pool, and interpreter scalar state, including references into the
+object graph. The test serializes the archive to JSON, reloads it, restores it,
+and checks the restored object and interpreter values. Global scopes, active
+clip execution, display/AVM2/runtime roots, native wrappers, worker routing, and
+full cross-process continuation tests remain outstanding; this is not yet a
+full-runtime snapshot.
 
 ## Acceptance tests
 
