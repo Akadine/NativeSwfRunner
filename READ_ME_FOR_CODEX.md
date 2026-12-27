@@ -134,10 +134,12 @@ engine-local save states are a separate feature tracked in
 
 For NSR, `stateSlot` selects one of six engine runtime save paths and `saveState`
 writes `<movie-file>.<slot>.sav` under `--stateDir` (default: application data).
-The full-runtime Ruffle `Player` serializer is not implemented yet; its worker
-returns an explicit error for `stateSlot`/`saveState` rather than pretending a
-route replay is a state snapshot. Ruffle and NSR state formats are intended to
-be engine-local, not interchangeable.
+Ruffle now supports partial AVM1 `stateSlot`, `saveState`, `restore`, and
+startup `--stateFile` through its Player archive API. Worker replies mark the
+archives `partial: true`: startup warms frame 1 and restore requires the saved
+display tree to match. This is not a full-runtime state or the no-frame fast
+checkpoint workflow. Ruffle and NSR state formats are engine-local, not
+interchangeable.
 
 `routeSlot`/`saveRoute` are separate probe-route replay commands. `probe_runner.py`
 stores the SWF hash, monotonic frame sequence, each engine's playhead frame,

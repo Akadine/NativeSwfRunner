@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: design required; full runtime serialization is not implemented.**
+**Status: partial Ruffle AVM1 integration; full runtime serialization is not implemented.**
 
 ## Goal
 
@@ -102,32 +102,26 @@ prior pause state; loading opens the original SWF without a warm-up frame,
 restores the native state paused, primes rendering, and resumes. Runtime tests
 cover continuation after save and the restored worker's first frame.
 
-Ruffle's core currently provides a versioned deterministic scalar header, a
-stable NodeId interner for strong/weak GC pointers, a validated cycle-safe
-archive builder, and a generic two-pass restore path. The first production node
-codec is AVM1 `MovieClipReference`: it round-trips narrow/wide UTF-16 path
-storage and records the optional cached-object weak edge. Tests cover its
-round-trip with an unpaired surrogate and the generic cyclic-node restore. An
-AVM1 value records preserve exact f64 bits and narrow/wide string units and
-refer to object or MovieClip nodes by ID. A plain AVM1 script-object codec now
-round-trips insertion-ordered properties, attributes, interfaces, watchers, and
-cyclic object edges; native AVM1 wrappers are rejected until they have explicit
-codecs. AVM2/display/runtime codecs, full `Player` integration, pending queues,
-and Ruffle worker save/load remain outstanding. `Player` now exposes scoped AVM1
-object-subgraph capture/restore methods backed by its arena: restore shells are
-kept in a traced temporary vector, and returned roots are stashed in the
-Player's `DynamicRootSet`. Its archive also stores AVM1 stack, register,
-constant-pool, and interpreter scalar state, including references into the
-object graph. The test serializes the archive to JSON, reloads it, restores it,
-and checks restored interpreter values plus added, changed, and deleted bindings
-in both AVM1 global scope environments. The active AVM1 clip execution order is saved as
-display-list child-index paths. A per-node tree manifest records character ID,
-depth, name, visibility, matrix, and MovieClip playhead scalars; restore reapplies
-name/visibility/matrix values and rejects mismatched topology/depth/playhead state.
-It does not allocate or reconnect display children yet. AVM2/runtime roots,
-native wrappers, worker routing, and full cross-process continuation tests remain
-outstanding; this is not yet a full-runtime snapshot.
+Ruffle core provides a versioned scalar header, a stable NodeId interner, a
+validated cycle-safe archive builder, and a generic two-pass restore path.
+Production codecs cover AVM1 `MovieClipReference`, AVM1 values, and plain AVM1
+script objects; native wrappers and AVM2 nodes remain unsupported. `Player`
+exposes scoped AVM1 object-subgraph and
+`snapshot_avm1_runtime_archive`/`restore_avm1_runtime_archive` APIs. The
+archive stores AVM1 interpreter values/scalars and added, changed, and deleted
+bindings in both AVM1 global environments. It also records a display-list
+manifest with child-index paths, character ID, depth, name, visibility, matrix,
+and MovieClip playhead state. Restore can reapply scalar display properties and
+rejects topology mismatches, but it does not allocate or reconnect display
+children.
 
+The Ruffle headless worker now supports `stateSlot`, `saveState`, `restore`,
+and startup `--stateFile`; replies mark these states `partial: true`. Startup
+still warms frame 1, and restore requires the saved display tree to match.
+Dynamic display trees therefore cannot yet be restored into a fresh SWF. This
+is not full-runtime serialization or the no-frame fast checkpoint workflow.
+AVM2/runtime roots, native wrappers, display-child allocation/edge restoration,
+and full cross-process continuation tests remain outstanding.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,
