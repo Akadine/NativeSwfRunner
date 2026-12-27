@@ -119,10 +119,11 @@ kept in a traced temporary vector, and returned roots are stashed in the
 Player's `DynamicRootSet`. Its archive also stores AVM1 stack, register,
 constant-pool, and interpreter scalar state, including references into the
 object graph. The test serializes the archive to JSON, reloads it, restores it,
-and checks the restored object and interpreter values. Global scopes, active
-clip execution, display/AVM2/runtime roots, native wrappers, worker routing, and
-full cross-process continuation tests remain outstanding; this is not yet a
-full-runtime snapshot.
+and checks restored interpreter values plus added bindings in both AVM1 global
+scope environments. This delta currently rejects changes/deletions to baseline
+Playerglobal properties. Active clip execution, display/AVM2/runtime roots,
+native wrappers, worker routing, and full cross-process continuation tests
+remain outstanding; this is not yet a full-runtime snapshot.
 
 ## Acceptance tests
 
