@@ -107,11 +107,13 @@ stable NodeId interner for strong/weak GC pointers, a validated cycle-safe
 archive builder, and a generic two-pass restore path. The first production node
 codec is AVM1 `MovieClipReference`: it round-trips narrow/wide UTF-16 path
 storage and records the optional cached-object weak edge. Tests cover its
-round-trip with an unpaired surrogate and the generic cyclic-node restore.
-Remaining AVM1/AVM2/display/runtime codecs, `Player` integration, pending
-queues, and Ruffle worker save/load are outstanding. This is a foundation, not
-a full-runtime snapshot; the goal remains open until those pieces and
-cross-process tests are complete.
+round-trip with an unpaired surrogate and the generic cyclic-node restore. An
+AVM1 value record now preserves exact f64 bits and narrow/wide string units and
+refers to object or MovieClip nodes by ID. The AVM1 object/property codec,
+AVM2/display/runtime codecs, `Player` integration, pending queues, and Ruffle
+worker save/load remain outstanding. This is a foundation, not a full-runtime
+snapshot; the goal remains open until those pieces and cross-process tests are
+complete.
 
 ## Acceptance tests
 
