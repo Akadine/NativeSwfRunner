@@ -119,9 +119,8 @@ kept in a traced temporary vector, and returned roots are stashed in the
 Player's `DynamicRootSet`. Its archive also stores AVM1 stack, register,
 constant-pool, and interpreter scalar state, including references into the
 object graph. The test serializes the archive to JSON, reloads it, restores it,
-and checks restored interpreter values plus added bindings in both AVM1 global
-scope environments. This delta currently rejects changes/deletions to baseline
-Playerglobal properties. The active AVM1 clip execution order is saved as
+and checks restored interpreter values plus added, changed, and deleted bindings
+in both AVM1 global scope environments. The active AVM1 clip execution order is saved as
 display-list child-index paths. A per-node tree manifest records character ID,
 depth, name, visibility, matrix, and MovieClip playhead scalars; restore reapplies
 name/visibility/matrix values and rejects mismatched topology/depth/playhead state.
