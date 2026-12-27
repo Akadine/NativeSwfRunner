@@ -34,6 +34,38 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE_WORKER = ROOT.parent / 'RuffleTrace/target/debug/examples/avm1_debug_worker'
 NSR_WORKER = pathlib.Path(os.environ.get('NSR_BINARY', ROOT / 'build-container/native-swf-runner'))
 FIXTURE_DIR = ROOT / 'tests/fixtures'
+FIXTURE_VERSION_TABLE = ROOT / 'tests/fixture_version.txt'
+
+def load_fixture_version_groups():
+    """Read source-group membership, independent of a fixture's current header byte."""
+    groups = {}
+    if not FIXTURE_VERSION_TABLE.is_file():
+        return groups
+    for line in FIXTURE_VERSION_TABLE.read_text().splitlines():
+        if not line.startswith('[Ver') or ']' not in line:
+            continue
+        marker, remainder = line.split(']', 1)
+        try:
+            version = int(marker[4:])
+        except ValueError:
+            continue
+        fixture = remainder.split('[Ver', 1)[0]
+        if fixture.endswith('.swf'):
+            groups.setdefault(version, set()).add(fixture)
+    return groups
+
+def load_negative_fixture_names():
+    """Names explicitly marked non-playable in the generated version index."""
+    if not FIXTURE_VERSION_TABLE.is_file():
+        return set()
+    negative = set()
+    for line in FIXTURE_VERSION_TABLE.read_text().splitlines():
+        if '[Negative]' not in line or ']' not in line:
+            continue
+        fixture = line.split(']', 1)[1].split('[Ver', 1)[0]
+        if fixture.endswith('.swf'):
+            negative.add(fixture)
+    return negative
 
 def load_assertions():
     """fixture name -> stages, from the per-fixture assertion metadata."""
@@ -250,7 +282,37 @@ def _num(value):
     except (TypeError, ValueError):
         return None
 
+def compare_states(nsr, ruffle, checks, tol):
+    """Compare NSR and Ruffle on the fixture's existing observed scalar keys."""
+    fails = []
+    for kind, key, _expected in checks:
+        if kind in ('has', 'no'):
+            left, right = key in nsr, key in ruffle
+            equal = left == right
+        elif kind in ('has*', 'no*'):
+            left = any(name.startswith(key) for name in nsr)
+            right = any(name.startswith(key) for name in ruffle)
+            equal = left == right
+        elif kind == 'bool':
+            left = None if key not in nsr else truthy(nsr[key])
+            right = None if key not in ruffle else truthy(ruffle[key])
+            equal = left == right
+        else:
+            left = nsr.get(key)
+            right = ruffle.get(key)
+            if left is None or right is None:
+                equal = left is right
+            elif key == 'sound.requests':
+                equal = left == right
+            else:
+                value_tol = tol if kind == '=' else (1e-2 if kind == '~' else tol)
+                equal = numeric_eq(left, right, value_tol)
+        if not equal:
+            fails.append('%s: NSR=%r Ruffle=%r' % (key, left, right))
+    return fails
+
 def main():
+    global FIXTURE_DIR
     args = sys.argv[1:]
     if '--help' in args or '-h' in args:
         print('''Usage: python3 tests/fixture_tests.py [options]
@@ -261,8 +323,10 @@ Options:
   --runner ENGINE   nsr, ruffle, or both (default: both)
   --fixture NAME    Run one fixture SWF by filename
   --tol VALUE       Numeric equality tolerance (default: 1e-6)
-  --maxVersion N    Include SWFs with version at most N
-  --onlyVersion N   Include only SWFs with version N
+  --fixture-dir DIR Read SWFs and assertion JSON from DIR
+  --maxVersion N    Include SWFs with a current header version at most N
+  --onlyVersion N   Include the source fixture group N (--only-ver alias)
+  --compare-engines Compare engines on fixture scalar keys, ignoring source-version pins
   -h, --help        Show this help and exit
 ''')
         return 0
@@ -271,6 +335,7 @@ Options:
     tol = 1e-6
     maxVersion = None
     onlyVersion = None
+    compareEngines = False
     for index, value in enumerate(args):
         if value == '--runner':
             runner = args[index + 1]
@@ -280,9 +345,15 @@ Options:
             tol = float(args[index + 1])
         elif value == '--maxVersion':
             maxVersion = int(args[index + 1])
-        elif value == '--onlyVersion':
+        elif value in ('--only-ver', '--onlyVersion'):
             onlyVersion = int(args[index + 1])
+        elif value == '--fixture-dir':
+            FIXTURE_DIR = pathlib.Path(args[index + 1]).resolve()
+        elif value == '--compare-engines':
+            compareEngines = True
     engines = {'nsr': ['nsr'], 'ruffle': ['ruffle'], 'both': ['nsr', 'ruffle']}[runner]
+    if compareEngines and engines != ['nsr', 'ruffle']:
+        raise SystemExit('--compare-engines requires --runner both')
     table = load_assertions()
 
     def swfVersion(fixture):
@@ -294,14 +365,29 @@ Options:
         head = path.read_bytes()[:4]
         return head[3] if head[:3] in (b'FWS', b'CWS', b'ZWS') else 99
 
+    version_groups = load_fixture_version_groups()
     fixtures = [only] if only else sorted(table, key=lambda f: (swfVersion(f), f))
+    if onlyVersion is not None and version_groups:
+        group = version_groups.get(onlyVersion, set())
+        fixtures = [fixture for fixture in ([only] if only else sorted(group))
+                    if fixture in group]
     if maxVersion is not None:
         fixtures = [f for f in fixtures if swfVersion(f) <= maxVersion]
     if onlyVersion is not None:
-        fixtures = [f for f in fixtures if swfVersion(f) == onlyVersion]
+        if not version_groups:
+            # Compatibility for an ungenerated checkout; the full generator writes
+            # fixture_version.txt and version sweeps must use that source grouping.
+            fixtures = [f for f in fixtures if swfVersion(f) == onlyVersion]
+    missing = [fixture for fixture in fixtures if not (FIXTURE_DIR / fixture).is_file()]
+    if missing:
+        raise SystemExit('Version table entries are missing SWFs: ' + ', '.join(missing))
+    negative = load_negative_fixture_names() if onlyVersion is not None else set()
+    skipped_negative = [fixture for fixture in fixtures if fixture in negative]
+    fixtures = [fixture for fixture in fixtures if fixture not in negative]
     total_fail = 0
     for fixture in fixtures:
-        stages = table[fixture]
+        stages = table.get(fixture, [])
+        engine_states = {}
         for kind in engines:
             try:
                 states = run_engine(kind, fixture, stages)
@@ -309,12 +395,25 @@ Options:
                 print('%s [%s] CRASH: %s' % (fixture, kind, error))
                 total_fail += 1
                 continue
+            engine_states[kind] = states
+            if compareEngines:
+                continue
             for stage, state in zip(stages, states):
                 for fail in check_state(state, stage['checks'], tol):
                     print('%s [%s] %s' % (fixture, kind, fail))
                     total_fail += 1
+        if compareEngines and len(engine_states) == 2:
+            for stage_index, stage in enumerate(stages):
+                left = engine_states['nsr'][stage_index]
+                right = engine_states['ruffle'][stage_index]
+                for fail in compare_states(left, right, stage['checks'], tol):
+                    print('%s [duel] %s' % (fixture, fail))
+                    total_fail += 1
     print('fixture_tests: %d fixtures x %d engines, %d failures' %
           (len(fixtures), len(engines), total_fail))
+    if skipped_negative:
+        print('fixture_tests: skipped %d negative fixtures from version group %d' %
+              (len(skipped_negative), onlyVersion))
     return 1 if total_fail else 0
 
 if __name__ == '__main__':

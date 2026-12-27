@@ -9,6 +9,7 @@ aming disagrees with docs/swf-spec-19.txt is a fixture bug to fix here, not an e
 copy (see also the header-frame-count rule: the ShowFrame count must match the header).
 """
 from pathlib import Path
+import argparse
 import struct, zlib, lzma, math, json, shutil, subprocess, sys
 import tempfile
 # tests/swf_builder.py carries the corpus-tested tag encoders and payload
@@ -26,7 +27,28 @@ out = fixture_dir
 _FIXTURE_LOGGER = Logger.global_logger().scoped("fixtures")
 _validation_log = Path(__file__).resolve().parent.parent/'debug-tmp'/'fixture-validation.log'
 _validation_log.parent.mkdir(exist_ok=True)
+_generation = None
+options = None
+_parser = None
 if __name__ == '__main__':
+    _parser = argparse.ArgumentParser(
+        description='Generate the SWF fixture corpus by source-version group.')
+    _parser.add_argument('--onlyVer', '--only-ver', dest='onlyVer', type=int, metavar='N',
+                         help='install only the source group whose SWF header version is N')
+    _parser.add_argument('--asVer', '--target-ver', dest='asVer', type=int, metavar='N',
+                         help='write the selected source group with SWF header version N')
+    _parser.add_argument('--output-dir', type=Path,
+                         help='install an --onlyVer group here instead of tests/fixtures')
+    options = _parser.parse_args()
+    if options.onlyVer is not None and not 1 <= options.onlyVer <= 13:
+        _parser.error('--onlyVer must be between 1 and 13')
+    if options.asVer is not None and options.onlyVer is None:
+        _parser.error('--asVer requires --onlyVer')
+    if options.output_dir is not None and options.onlyVer is None:
+        _parser.error('--output-dir requires --onlyVer')
+    if options.onlyVer is not None and not options.onlyVer <= (
+            options.onlyVer if options.asVer is None else options.asVer) <= 19:
+        _parser.error('--asVer must be at least --onlyVer and at most 19')
     # A clean output directory makes the validation and count independent
     # of files left by previous generator revisions.
     _generation = tempfile.TemporaryDirectory(dir=_validation_log.parent, prefix='make-fixtures-')
@@ -9602,20 +9624,118 @@ def import_ruffle_fixtures():
     print('Imported', len(ready), 'Ruffle trace fixtures into', destination)
     print('Deferred', len(deferred), 'Ruffle fixtures pending adapter support')
 
+def _fixture_swf_version(path):
+    head = path.read_bytes()[:4]
+    return head[3] if head[:3] in (b'FWS', b'CWS', b'ZWS') else 99
+
+def _make_swf_version_group(source_version, asVer, destination=None):
+    """Install one source-version group using the requested SWF header version."""
+    if not source_version <= asVer <= 19:
+        raise ValueError('asVer must be between the source version and 19')
+    destination = fixture_dir if destination is None else Path(destination)
+    copied = []
+    destination.mkdir(parents=True, exist_ok=True)
+    for path in sorted(out.glob('*.swf')):
+        if _fixture_swf_version(path) != source_version:
+            continue
+        data = path.read_bytes()
+        if asVer != source_version:
+            data = data[:3] + bytes([asVer]) + data[4:]
+        target = destination / path.name
+        target.write_bytes(data)
+        copied.append(path.name)
+        assertion = fixture_dir / (path.stem + '.assertions.json')
+        if destination.resolve() != fixture_dir.resolve() and assertion.is_file():
+            shutil.copy2(assertion, destination / assertion.name)
+    return copied
+
+# Keep these makers explicit: each source-version group can later move into its
+# own module without changing the generation dispatcher.
+def make_ver_1(asVer=1, destination=None): return _make_swf_version_group(1, asVer, destination)
+def make_ver_2(asVer=2, destination=None): return _make_swf_version_group(2, asVer, destination)
+def make_ver_3(asVer=3, destination=None): return _make_swf_version_group(3, asVer, destination)
+def make_ver_4(asVer=4, destination=None): return _make_swf_version_group(4, asVer, destination)
+def make_ver_5(asVer=5, destination=None): return _make_swf_version_group(5, asVer, destination)
+def make_ver_6(asVer=6, destination=None): return _make_swf_version_group(6, asVer, destination)
+def make_ver_7(asVer=7, destination=None): return _make_swf_version_group(7, asVer, destination)
+def make_ver_8(asVer=8, destination=None): return _make_swf_version_group(8, asVer, destination)
+def make_ver_9(asVer=9, destination=None): return _make_swf_version_group(9, asVer, destination)
+def make_ver_10(asVer=10, destination=None): return _make_swf_version_group(10, asVer, destination)
+def make_ver_11(asVer=11, destination=None): return _make_swf_version_group(11, asVer, destination)
+def make_ver_12(asVer=12, destination=None): return _make_swf_version_group(12, asVer, destination)
+def make_ver_13(asVer=13, destination=None): return _make_swf_version_group(13, asVer, destination)
+
+SWF_VERSION_MAKERS = {
+    1: make_ver_1, 2: make_ver_2, 3: make_ver_3, 4: make_ver_4,
+    5: make_ver_5, 6: make_ver_6, 7: make_ver_7, 8: make_ver_8,
+    9: make_ver_9, 10: make_ver_10, 11: make_ver_11,
+    12: make_ver_12, 13: make_ver_13,
+}
+
+VERSION_TABLE = fixture_dir.parent / 'fixture_version.txt'
+
+def write_fixture_version_table(groups, only_version=None, asVer=None):
+    """Write [VerN]fixture.swf[VerM] entries for source and emitted versions."""
+    records = []
+    if only_version is not None and VERSION_TABLE.is_file():
+        records = [line for line in VERSION_TABLE.read_text().splitlines()
+                   if not line.startswith(f'[Ver{only_version}]')]
+    for source_version, names in groups.items():
+        target_version = source_version if asVer is None else asVer
+        records.extend(
+            f'[Ver{source_version}]{name}[Ver{target_version}]' +
+            ('[Negative]' if _negative_fixture(Path(name).stem) else '')
+            for name in names)
+    VERSION_TABLE.write_text('\n'.join(sorted(records)) + ('\n' if records else ''))
+
 if __name__=='__main__':
     # Corpus authors import this module to reuse its encoders (probe builders under
     # debug-tmp/ do the same), so the gate and the report run only for the sweep itself.
+    if options.onlyVer is not None and options.onlyVer not in SWF_VERSION_MAKERS:
+        _parser.error('--onlyVer must be between 1 and 13')
     validate_fixtures()
     generated = {path.name for path in out.iterdir() if path.is_file()}
-    stale = [path for path in fixture_dir.iterdir()
-             if path.is_file() and path.suffix in {'.swf', '.abc', '.bin'}
-             and path.name not in generated]
-    for name in generated:
-        (out / name).replace(fixture_dir / name)
-    retire_fixtures(fixture_dir, stale)
-    _generation.cleanup()
-    import_ruffle_fixtures()
-    print('Generated', sum(name.endswith('.swf') for name in generated),
-          'root fixture SWFs in', fixture_dir)
-    subprocess.run([sys.executable, str(Path(__file__).with_name('emit_assertions.py'))],
-                   check=True)
+    if options.onlyVer is not None:
+        destination = options.output_dir.resolve() if options.output_dir else fixture_dir
+        if destination != fixture_dir.resolve() and destination.exists() and any(destination.iterdir()):
+            _parser.error('--output-dir must be empty or not exist')
+        maker = SWF_VERSION_MAKERS[options.onlyVer]
+        asVer = options.onlyVer if options.asVer is None else options.asVer
+        selected = maker(asVer=asVer, destination=destination)
+        for path in out.iterdir():
+            if path.is_file() and path.suffix != '.swf':
+                shutil.copy2(path, destination / path.name)
+        if destination == fixture_dir.resolve():
+            write_fixture_version_table({options.onlyVer: selected}, options.onlyVer, asVer)
+        print('Generated', len(selected), 'SWFs from source version', options.onlyVer,
+              'as version', asVer, 'in', destination)
+        if selected:
+            subprocess.run([sys.executable, str(Path(__file__).with_name('emit_assertions.py')),
+                            '--only-ver', str(options.onlyVer),
+                            '--fixture-dir', str(destination)], check=True)
+        _generation.cleanup()
+    else:
+        versions = sorted({_fixture_swf_version(out / name) for name in generated
+                           if name.endswith('.swf')})
+        grouped = {}
+        for version in versions:
+            maker = SWF_VERSION_MAKERS.get(version)
+            if maker is not None:
+                grouped[version] = maker(asVer=version, destination=fixture_dir)
+        for name in generated:
+            if not name.endswith('.swf'):
+                (out / name).replace(fixture_dir / name)
+        stale = [path for path in fixture_dir.iterdir()
+                 if path.is_file() and path.suffix in {'.swf', '.abc', '.bin'}
+                 and path.name not in generated]
+        retire_fixtures(fixture_dir, stale)
+        if set(name for names in grouped.values() for name in names) != {
+                name for name in generated if name.endswith('.swf')}:
+            raise SystemExit('Some generated SWFs were not assigned to a version group')
+        write_fixture_version_table(grouped)
+        _generation.cleanup()
+        import_ruffle_fixtures()
+        print('Generated', sum(name.endswith('.swf') for name in generated),
+              'root fixture SWFs in', fixture_dir)
+        subprocess.run([sys.executable, str(Path(__file__).with_name('emit_assertions.py'))],
+                       check=True)

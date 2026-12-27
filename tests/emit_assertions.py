@@ -3,6 +3,7 @@
 import json
 import pathlib
 import hashlib
+import sys
 from fixture_outputs import retire_fixtures
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -1571,10 +1572,43 @@ def stagePayload(entry):
         payload['inputs'] = [[event, x, y, pressed] for (event, x, y, pressed) in inputs]
     return payload
 
-missing = sorted(name for name in EXPECT if not (fixtures / name).is_file())
-if missing:
-    raise SystemExit('Run tests/make_fixtures.py first. Missing SWFs: ' + ', '.join(missing))
-for name, stages in EXPECT.items():
+args = sys.argv[1:]
+only_version = None
+for index, value in enumerate(args):
+    if value == '--only-ver':
+        only_version = int(args[index + 1])
+    elif value == '--fixture-dir':
+        fixtures = pathlib.Path(args[index + 1]).resolve()
+
+def header_version(path):
+    head = path.read_bytes()[:4]
+    return head[3] if head[:3] in (b'FWS', b'CWS', b'ZWS') else 99
+
+def source_version_names(version):
+    table = root / 'tests/fixture_version.txt'
+    if not table.is_file():
+        return None
+    names = set()
+    for line in table.read_text().splitlines():
+        if not line.startswith(f'[Ver{version}]') or ']' not in line:
+            continue
+        name = line.split(']', 1)[1].split('[Ver', 1)[0]
+        if name.endswith('.swf'):
+            names.add(name)
+    return names
+
+if only_version is None:
+    missing = sorted(name for name in EXPECT if not (fixtures / name).is_file())
+    if missing:
+        raise SystemExit('Run tests/make_fixtures.py first. Missing SWFs: ' + ', '.join(missing))
+version_names = source_version_names(only_version) if only_version is not None else None
+selected = [name for name in EXPECT
+            if (fixtures / name).is_file() and
+            (only_version is None or
+             (name in version_names if version_names is not None
+              else header_version(fixtures / name) == only_version))]
+for name in selected:
+    stages = EXPECT[name]
     payload = {'stages': [stagePayload(entry) for entry in stages]}
     if name in AVM1_TRACE_EXPECT:
         payload['avm1_trace'] = AVM1_TRACE_EXPECT[name]
@@ -1583,41 +1617,45 @@ for name, stages in EXPECT.items():
     path.write_text(json.dumps(payload, indent=1) + '\n')
     print('wrote %s' % path.relative_to(root))
 
-retire_fixtures(fixtures, [
-    path for path in fixtures.glob('*.assertions.json')
-    if path.is_file() and path.name.removesuffix('.assertions.json') + '.swf' not in EXPECT])
+if only_version is None:
+    retire_fixtures(fixtures, [
+        path for path in fixtures.glob('*.assertions.json')
+        if path.is_file() and path.name.removesuffix('.assertions.json') + '.swf' not in EXPECT])
 
 # Ruffle's Flash-trace fixtures are imported as generated SWFs by make_fixtures.py.
 # Their expected ActionScript output and execution metadata are emitted here too, so
 # the three-engine adapter reads the same generated assertion artifact as the project.
-try:
-    from import_ruffle_fixtures import RUFFLE_SWFS, discover
-    ruffle_ready, _ruffle_deferred = discover(None)
-except (ImportError, OSError):
-    ruffle_ready = []
+ruffle_ready = []
+if only_version is None:
+    try:
+        from import_ruffle_fixtures import RUFFLE_SWFS, discover
+        ruffle_ready, _ruffle_deferred = discover(None)
+    except (ImportError, OSError):
+        ruffle_ready = []
 
-ruffle_output_root = fixtures / 'ruffle-import'
-if ruffle_output_root.exists():
-    for stale in ruffle_output_root.rglob('*.assertions.json'):
-        stale.unlink()
-for fixture in ruffle_ready:
-    relative = fixture['path'].relative_to(RUFFLE_SWFS / 'avm1')
-    generated_dir = ruffle_output_root / relative
-    generated_dir.mkdir(parents=True, exist_ok=True)
-    trace = fixture['expected'].read_text(errors='replace')
-    source_swf = fixture['swf']
-    payload = {
-        'source': 'Ruffle AVM1 fixture with Flash expected output',
-        'swf_version': fixture['swf_version'],
-        'fixture': 'avm1/' + fixture['name'],
-        'iterations': fixture['iterations'],
-        'iteration_mode': fixture['iteration_mode'],
-        'known_failure': fixture['known_failure'],
-        'source_swf_sha256': hashlib.sha256(source_swf.read_bytes()).hexdigest(),
-        'source_test_toml_sha256': hashlib.sha256(fixture['toml'].read_bytes()).hexdigest(),
-        'expected_trace_sha256': hashlib.sha256(fixture['expected'].read_bytes()).hexdigest(),
-        'expected_trace': trace,
-    }
-    path = generated_dir / 'trace.assertions.json'
-    path.write_text(json.dumps(payload, indent=1) + '\n')
-    print('wrote %s' % path.relative_to(root))
+if only_version is None:
+    ruffle_output_root = fixtures / 'ruffle-import'
+    if ruffle_output_root.exists():
+        for stale in ruffle_output_root.rglob('*.assertions.json'):
+            stale.unlink()
+    for fixture in ruffle_ready:
+        relative = fixture['path'].relative_to(RUFFLE_SWFS / 'avm1')
+        generated_dir = ruffle_output_root / relative
+        generated_dir.mkdir(parents=True, exist_ok=True)
+        trace = fixture['expected'].read_text(errors='replace')
+        source_swf = fixture['swf']
+        payload = {
+            'source': 'Ruffle AVM1 fixture with Flash expected output',
+            'swf_version': fixture['swf_version'],
+            'fixture': 'avm1/' + fixture['name'],
+            'iterations': fixture['iterations'],
+            'iteration_mode': fixture['iteration_mode'],
+            'known_failure': fixture['known_failure'],
+            'source_swf_sha256': hashlib.sha256(source_swf.read_bytes()).hexdigest(),
+            'source_test_toml_sha256': hashlib.sha256(fixture['toml'].read_bytes()).hexdigest(),
+            'expected_trace_sha256': hashlib.sha256(fixture['expected'].read_bytes()).hexdigest(),
+            'expected_trace': trace,
+        }
+        path = generated_dir / 'trace.assertions.json'
+        path.write_text(json.dumps(payload, indent=1) + '\n')
+        print('wrote %s' % path.relative_to(root))

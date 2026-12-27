@@ -34,6 +34,35 @@ The generated Ruffle import subtree is ignored by Git, as are generated SWFs and
 Regenerate both SWFs and assertion JSON after updating the Ruffle checkout so their source hashes
 and expectations stay aligned.
 
+## SWF version groups
+
+`tests/fixture_version.txt` is the source-version index for generated root SWFs. Every new fixture
+must have an entry there. The generator writes one line per fixture in the form
+`[Ver<SOURCE>]name.swf[Ver<AS>]`: the first version is the fixture's source group and the trailing
+version is the SWF header version currently emitted. `[Negative]` marks an intentionally malformed or
+non-playable parser fixture; version-only player runs skip those entries. A full generation rebuilds
+the complete table; version-only generation updates the selected source group.
+
+To emit one source group using a higher SWF header version and test that same source group, run:
+
+```sh
+python3 tests/make_fixtures.py --onlyVer 1 --asVer 2
+python3 tests/fixture_tests.py --runner both --onlyVersion 1
+```
+
+`--onlyVersion` selects source-group membership from `fixture_version.txt`, not the current SWF
+header byte. Version-only generation updates fixtures in place, so restore the source group after
+the sweep before moving to another group (for example, `python3 tests/make_fixtures.py --onlyVer 1
+--asVer 1`).
+
+If a higher SWF version legitimately changes a fixture's old scalar pins, use
+`--compare-engines` to compare NSR and Ruffle directly on the fixture's observed scalar keys without
+treating the source-version pins as authoritative:
+
+```sh
+python3 tests/fixture_tests.py --runner both --onlyVersion 1 --compare-engines
+```
+
 ## ActionTrace instrumentation
 
 `tests/swf_builder.py` provides `addActionTrace(message)`, which returns a stack-balanced
