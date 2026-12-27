@@ -13,19 +13,24 @@ Probe route recording and replay remain separate features.
 ## Runner control-plane contract
 
 Each engine worker exposes the same operations while retaining its own opaque
-state format:
+state format. Save/load are control-plane operations that freeze execution:
 
 ```text
 saveState(path)
 loadState(swf_path, state_path)
 ```
 
-Both operations occur at the frame boundary before the next SWF frame runs.
-`loadState` loads the original SWF for immutable tags/assets, restores mutable
-runtime state from that engine's file, resets derived render surfaces, forces
-a fresh render, and resumes at the saved next-frame cursor. For checkpoint N, the runner saves
-before frame N is executed; `start_tick: N` means the first frame to execute
-after load, not a count of frames to replay.
+On `saveState`, the runner pauses the engine first, then snapshots at the
+boundary before the next SWF frame runs. After the file is committed, it
+automatically returns to the prior live control state: a running game continues
+without a user resume command, while a game that was already paused remains
+paused. The saved file records the frozen boundary.
+On `loadState`, the engine loads the original SWF while paused, restores mutable
+runtime state from its own file without executing a frame, resets derived render
+surfaces, forces a fresh render, then transitions the runner to running at the
+saved next-frame cursor. For checkpoint N, save happens before frame N is
+executed; `start_tick: N` means the first frame to execute after load, not a
+count of frames to replay.
 
 The route workflow is two-pass. A generation pass runs the full route through
 the boundary before N and asks each worker to save its own file, for example
@@ -35,6 +40,12 @@ opaque state paths, and only input events whose tick is at least 1200. A fast
 probe pass loads the route and SWF, passes each engine its own state file, and
 starts at N without replaying earlier ticks; it executes the tail and captures
 opcode traces/screenshots as usual.
+
+In the GUI, `Ctrl+S` saves the selected slot and `Ctrl+L` loads it. `Ctrl+R`
+starts input recording through the same Run-menu action (including its SWF
+restart and file selection), `Ctrl+O` invokes File → Open SWF, and `Ctrl+U`
+invokes File → Unload. The separate Replay Inputs menu action, when
+implemented, will have no hotkey.
 
 ## Ruffle `Player` boundary
 
@@ -82,6 +93,22 @@ engine's internal snapshot into the other is a separate compatibility project.
 NSR does not need a whole-runtime conversion to flat slot-map handles first:
 stable IDs can be a serialization-layer mapping over its existing graph. A
 handle-based runtime refactor would be much broader than this feature.
+
+## Current implementation status
+
+The GUI has six persistent NSR state slots and the requested shortcuts. NSR
+`saveState` pauses, writes the native state, then restores the live runner's
+prior pause state; loading opens the original SWF without a warm-up frame,
+restores the native state paused, primes rendering, and resumes. Runtime tests
+cover continuation after save and the restored worker's first frame.
+
+Ruffle's core currently provides a versioned deterministic scalar header, a
+stable NodeId interner for strong/weak GC pointers, and a validated archive
+builder that records roots, typed payload placeholders, and separate edges in
+cycle-safe order. It does not yet serialize or restore the typed AVM/display
+graph or pending queues, and the Ruffle worker still rejects `saveState`. This
+is a foundation, not a full-runtime snapshot; the goal remains open until those
+pieces and cross-process tests are complete.
 
 ## Acceptance tests
 

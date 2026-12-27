@@ -341,7 +341,7 @@ int main(int argc, char **argv) {
                     if (!status.startsWith("advanced:"))
                         return;
                     const auto fields = status.split(':');
-                    if (fields.size() != 3)
+                    if (fields.size() < 3)
                         return;
                     bool ok = false;
                     const auto tick = fields[1].toULongLong(&ok);
@@ -428,6 +428,7 @@ int main(int argc, char **argv) {
             QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
             bool commandsSent = false;
             bool stateSaved = false;
+            bool continuedAfterSave = false;
             QJsonObject acceptedInput;
             const auto stateDirectory = checkpointDirectory.filePath("nsr-slots");
             const auto inputRecordPath = checkpointDirectory.filePath("input.jsonl");
@@ -436,10 +437,16 @@ int main(int argc, char **argv) {
             worker.start(
                 workerExecutable, cadenceFixture,
                 [&](const QImage &frame, uint64_t, uint16_t) {
-                    if (frame.isNull() || commandsSent)
+                    if (frame.isNull())
+                        return;
+                    if (stateSaved) {
+                        continuedAfterSave = true;
+                        loop.quit();
+                        return;
+                    }
+                    if (commandsSent)
                         return;
                     commandsSent = true;
-                    worker.setPlaybackEnabled(false);
                     worker.send({{"command", "input"}, {"event", "mouse"},
                                  {"x", 210.}, {"y", 345.}, {"pressed", true},
                                  {"modifiers", 0}, {"textinput", false}});
@@ -447,8 +454,14 @@ int main(int argc, char **argv) {
                     worker.send({{"command", "saveState"}});
                 },
                 [&](const QString &status) {
-                    if (status == QStringLiteral("state-saved")) {
+                    if (status.startsWith(QStringLiteral("state-saved:"))) {
                         stateSaved = true;
+                        worker.send({{"command", "tick"}, {"seconds", 0.1}});
+                    } else if (status.startsWith(QStringLiteral("advanced:")) && stateSaved) {
+                        const auto fields = status.split(':');
+                        continuedAfterSave = fields.size() >= 4 &&
+                            fields[2] == QStringLiteral("0") &&
+                            fields[3].toULongLong() > 50;
                         loop.quit();
                     }
                 },
@@ -469,7 +482,8 @@ int main(int argc, char **argv) {
                                            ? QJsonDocument::fromJson(bytes(inputRecordPath)).object()
                                            : QJsonObject{};
             const bool workerCheckpointPass =
-                  stateSaved && commandsSent && acceptedInput.value("event").toString() == "mouse" &&
+                  stateSaved && continuedAfterSave && commandsSent &&
+                      acceptedInput.value("event").toString() == "mouse" &&
                       acceptedInput.value("frame").toString() == "50" &&
                       recordedInput.value("frame").toDouble() == 50. &&
                       recordedInput.value("x").toDouble() == 210. &&
@@ -487,7 +501,7 @@ int main(int argc, char **argv) {
                     .arg(QString::fromUtf8(QJsonDocument(savedCheckpoint).toJson(QJsonDocument::Compact)));
                 check(false, detail.toUtf8().constData());
             } else {
-                check(true, "Worker stateFile, input recording, stateSlot, and saveState checkpoint passed");
+                check(true, "Worker stateFile, input recording, stateSlot, saveState, and resume passed");
             }
         }
         {

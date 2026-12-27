@@ -137,9 +137,10 @@ WorkerClient::WorkerClient() {
                                   .arg(object["paused"].toBool() ? 1 : 0)
                                   .arg(renderAfterSimulationStep ? 1 : 0));
                 if (statusHandler)
-                    statusHandler(QStringLiteral("advanced:%1:%2")
+                    statusHandler(QStringLiteral("advanced:%1:%2:%3")
                                       .arg(pendingTick)
-                                      .arg(object["paused"].toBool() ? 1 : 0));
+                                      .arg(object["paused"].toBool() ? 1 : 0)
+                                      .arg(ok ? simulationFrames : 0));
                 if (statusHandler && object["quality"].isString())
                     statusHandler(QStringLiteral("quality:%1")
                                       .arg(object["quality"].toString()));
@@ -185,6 +186,12 @@ WorkerClient::WorkerClient() {
                     statusHandler(type);
                 if (inputAcceptedHandler)
                     inputAcceptedHandler(object);
+            } else if (type == "state-saved" && statusHandler) {
+                statusHandler(QStringLiteral("state-saved:%1")
+                                  .arg(object["path"].toString()));
+            } else if (type == "error" && statusHandler) {
+                statusHandler(QStringLiteral("worker-error:%1")
+                                  .arg(object["message"].toString()));
             } else if (type == "stream-stop" && statusHandler) {
                 statusHandler(QStringLiteral("stream-stop:%1").arg(object["asset"].toInt()));
             } else if (statusHandler && type != "ready")

@@ -101,6 +101,9 @@ path. Options → Auto-pause on focus loss is checked by default and persists in
 `runner/autoPauseOnFocusLoss`; clear it when external tooling or screenshots would otherwise pause
 playback. Environment variables are assigned before the executable, not passed as arguments:
 
+`Ctrl+O` opens a SWF, `Ctrl+U` unloads it, `Ctrl+R` starts/stops Run → Record Inputs,
+and `Ctrl+S`/`Ctrl+L` save/load the selected runtime-state slot. Replay-file loading has no hotkey.
+
 ```bash
 NSR_TRACE_INPUT=1 ./build-container/native-swf-runner "SWF GAMES/I-Pong/i-pong2.swf"
 ```

@@ -37,6 +37,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
@@ -66,6 +67,7 @@ class Window : public QMainWindow {
     QAction *play = nullptr, *stepForward = nullptr, *recordInputs = nullptr,
             *save = nullptr, *restart = nullptr,
             *closeFile = nullptr, *preview = nullptr, *fullScreen = nullptr;
+    QAction *loadStateAction = nullptr;
     QAction *statusBarAction = nullptr;
     QMenu *scaleModeMenu = nullptr, *qualityMenu = nullptr;
     QActionGroup *scaleModeGroup = nullptr, *qualityGroup = nullptr;
@@ -74,6 +76,7 @@ class Window : public QMainWindow {
     bool displayLetterbox = true;
     bool forceScaleMode = false;
     int selected = -1;
+    int currentStateSlot = 1;
     bool previewing = false;
     QString inputRecordingPath;
     QString lastRecordedInput;
@@ -168,6 +171,40 @@ class Window : public QMainWindow {
         statusBar()->showMessage(QStringLiteral("Input recording stopped: %1").arg(fileName),
                                  5000);
         refresh();
+    }
+
+    QString currentStatePath() const {
+        if (!session.movie)
+            return {};
+        const auto stateDirectory =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                .filePath(QStringLiteral("states"));
+        const auto fileName = QFileInfo(session.movie->path).fileName() + "." +
+                              QString::number(currentStateSlot) + ".sav";
+        return QDir(stateDirectory).filePath(fileName);
+    }
+
+    void saveCurrentStateSlot() {
+        if (!session.movie || !worker.running() || previewing)
+            return;
+        worker.send({{"command", "stateSlot"}, {"slot", currentStateSlot}});
+        worker.send({{"command", "saveState"}});
+        statusBar()->showMessage(
+            QStringLiteral("Saving state to slot %1…").arg(currentStateSlot));
+    }
+
+    void loadCurrentStateSlot() {
+        if (!session.movie || !worker.running() || previewing)
+            return;
+        const auto statePath = currentStatePath();
+        if (!QFileInfo(statePath).isFile()) {
+            QMessageBox::information(
+                this, QStringLiteral("Load state"),
+                QStringLiteral("Slot %1 is empty for this SWF.").arg(currentStateSlot));
+            return;
+        }
+        const auto gamePath = session.movie->path;
+        load(gamePath, std::nullopt, statePath);
     }
 
     void startInputRecording() {
@@ -346,6 +383,8 @@ class Window : public QMainWindow {
             displayScaleMode = DisplayScaleMode(savedScaleMode);
         displayLetterbox =
             QSettings().value(QStringLiteral("runner/letterbox"), true).toBool();
+        currentStateSlot =
+            std::clamp(QSettings().value(QStringLiteral("runner/stateSlot"), 1).toInt(), 1, 6);
         forceScaleMode =
             QSettings().value(QStringLiteral("runner/forceScaleMode"), false).toBool();
         canvas->setScaleMode(displayScaleMode);
@@ -377,7 +416,7 @@ class Window : public QMainWindow {
                 load(path);
         });
         closeFile = file->addAction("&Unload game");
-        closeFile->setShortcut(QKeySequence("Ctrl+W"));
+        closeFile->setShortcut(QKeySequence("Ctrl+U"));
         connect(closeFile, &QAction::triggered, this, [this] {
             // Unload tears the mixer down completely; load() rebuilds it.
             stopSound(false);
@@ -506,6 +545,7 @@ class Window : public QMainWindow {
         });
         recordInputs = emulation->addAction("Record Inputs…");
         recordInputs->setCheckable(true);
+        recordInputs->setShortcut(QKeySequence("Ctrl+R"));
         connect(recordInputs, &QAction::triggered, this, [this](bool enabled) {
             if (enabled)
                 startInputRecording();
@@ -513,7 +553,6 @@ class Window : public QMainWindow {
                 stopInputRecording();
         });
         restart = emulation->addAction("Reload game");
-        restart->setShortcut(QKeySequence("Ctrl+R"));
         restart->setToolTip("Reload the current SWF in this runner window");
         connect(restart, &QAction::triggered, this, [this] {
             if (session.movie)
@@ -528,9 +567,33 @@ class Window : public QMainWindow {
             refresh();
         });
         auto states = menuBar()->addMenu("&States");
-        save = states->addAction("Save state…");
-        save->setShortcut(Qt::Key_F5);
-        connect(save, &QAction::triggered, this, [this] {
+        auto slotMenu = states->addMenu("Current slot");
+        auto *slotGroup = new QActionGroup(this);
+        slotGroup->setExclusive(true);
+        for (int slot = 1; slot <= 6; ++slot) {
+            auto *slotAction = slotMenu->addAction(QString::number(slot));
+            slotAction->setCheckable(true);
+            slotAction->setChecked(slot == currentStateSlot);
+            slotGroup->addAction(slotAction);
+            connect(slotAction, &QAction::triggered, this, [this, slot] {
+                currentStateSlot = slot;
+                QSettings().setValue(QStringLiteral("runner/stateSlot"), slot);
+                refresh();
+            });
+        }
+        save = states->addAction("Save current slot");
+        save->setShortcut(QKeySequence("Ctrl+S"));
+        save->setStatusTip("Save at the next frame boundary, then continue playback");
+        connect(save, &QAction::triggered, this, [this] { saveCurrentStateSlot(); });
+        loadStateAction = states->addAction("Load current slot");
+        loadStateAction->setShortcut(QKeySequence("Ctrl+L"));
+        loadStateAction->setStatusTip("Restore the current slot and resume playback");
+        connect(loadStateAction, &QAction::triggered, this,
+                [this] { loadCurrentStateSlot(); });
+        states->addSeparator();
+        auto saveAs = states->addAction("Export state…");
+        saveAs->setShortcut(Qt::Key_F5);
+        connect(saveAs, &QAction::triggered, this, [this] {
             auto path = QFileDialog::getSaveFileName(this, "Save timeline state", {},
                                                      "Runner state (*.nsstate)");
             if (!path.isEmpty())
@@ -540,7 +603,7 @@ class Window : public QMainWindow {
                     statusBar()->showMessage("State saved. No compiled code was written.", 5000);
                 });
         });
-        auto restore = states->addAction("Load state…");
+        auto restore = states->addAction("Import state file…");
         restore->setShortcut(Qt::Key_F8);
         connect(restore, &QAction::triggered, this, [this] {
             auto path =
@@ -1249,7 +1312,8 @@ class Window : public QMainWindow {
         }
     }
     bool load(const QString &path,
-              std::optional<QString> inputRecordPathOverride = std::nullopt) {
+              std::optional<QString> inputRecordPathOverride = std::nullopt,
+              std::optional<QString> stateFileOverride = std::nullopt) {
         // Reload can pass session.movie->path directly. AvmSession::open replaces
         // that Movie on success, so retain a value copy before opening it.
         const QString gamePath = path;
@@ -1332,11 +1396,23 @@ class Window : public QMainWindow {
                         updateViewSettings();
                     }
                 }
+            } else if (status.startsWith("state-saved:")) {
+                statusBar()->showMessage(
+                    QStringLiteral("State saved: %1")
+                        .arg(status.mid(QStringLiteral("state-saved:").size())),
+                    5000);
+            } else if (status.startsWith("worker-error:")) {
+                statusBar()->showMessage(
+                    QStringLiteral("Worker: %1")
+                        .arg(status.mid(QStringLiteral("worker-error:").size())),
+                    8000);
             } else if (status.startsWith("advanced:")) {
                 const auto fields = status.split(':');
-                if (fields.size() == 3) {
+                if (fields.size() >= 3) {
                     session.tick = fields[1].toULongLong();
                     session.paused = fields[2] == "1";
+                    if (fields.size() >= 4)
+                        session.simulationFrameSequence = fields[3].toULongLong();
                 }
                     } else if (status != "input-accepted") {
                         Logger::global().scoped("worker").debug(status.toStdString());
@@ -1345,7 +1421,7 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative,
-                1., std::nullopt, std::nullopt, inputRecordPathOverride,
+                1., stateFileOverride, std::nullopt, inputRecordPathOverride,
                 [this](const QJsonObject &input) { noteRecordedInput(input); });
             worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
@@ -1438,7 +1514,10 @@ class Window : public QMainWindow {
         play->setEnabled(running);
         stepForward->setEnabled(loaded && runnerState == RunnerState::Paused &&
                                 (previewing || worker.running()));
-        save->setEnabled(loaded && session.paused && !previewing);
+        save->setText(QStringLiteral("Save current slot (%1)").arg(currentStateSlot));
+        loadStateAction->setText(QStringLiteral("Load current slot (%1)").arg(currentStateSlot));
+        save->setEnabled(loaded && worker.running() && !previewing);
+        loadStateAction->setEnabled(loaded && worker.running() && !previewing);
         restart->setEnabled(loaded);
         closeFile->setEnabled(loaded);
         preview->setEnabled(loaded);

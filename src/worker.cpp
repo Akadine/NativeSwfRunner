@@ -195,6 +195,9 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
             if (!session.movie || requestedHash.toHex() != session.movie->hash)
                 fail("The state file belongs to a different SWF");
+            // State files are captured while paused; after restoration the live
+            // worker resumes at the saved next-frame boundary without a warm-up tick.
+            session.resume();
         } else {
             session.open(sourcePath, compileNative);
         }
@@ -209,6 +212,11 @@ int runWorker(int argc, char **argv, bool compileNative) {
         session.resolution = workerViewportForScale(logicalResolution, scaleFactor);
         if (session.resolution.isEmpty())
             fail("Invalid physical worker resolution");
+        if (!stateFilePath.isEmpty()) {
+            // Restore is performed while paused. Rebuild the derived renderer
+            // surface before the first resumed frame is requested.
+            session.renderFrame(session.resolution);
+        }
         if (!probeRoute.isEmpty()) {
             const auto commands = probeRoute["commands"].toArray();
             for (const auto &entry : commands) {
