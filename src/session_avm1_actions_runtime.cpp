@@ -658,8 +658,35 @@ void AvmSession::setAvm1ActionTarget(const AvmValue &target,
                             : resolveAvm1TargetObject(AvmValue(path),
                                                       baseExecutionTarget);
         // Invalid SWF 5 tellTarget paths leave execution in the root timeline;
-        // SWF 6+ keeps the unresolved target instead.
-        if (!resolved && movie && movie->swf.version == 5)
+        // SWF 6+ keeps the unresolved target instead. A known `_levelN` that
+        // is still loading is different from an invalid path: falling back to
+        // the host root makes the following GotoFrame/Play actions retarget
+        // the host while the GetURL load is pending (SWF5 menu-loop fixtures).
+        bool pendingLevelTarget = false;
+        auto globalPath = path;
+        if (globalPath.startsWith(QLatin1Char('/')))
+            globalPath.remove(0, 1);
+        while (globalPath.endsWith(QLatin1Char('/')))
+            globalPath.chop(1);
+        static const QRegularExpression pendingLevelPath(
+            QStringLiteral("^_level([0-9]+)(?:[/.:]|$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto pendingMatch = pendingLevelPath.match(globalPath);
+        if (!resolved && movie && movie->swf.version == 5 &&
+            pendingMatch.hasMatch()) {
+            bool levelOk = false;
+            const auto levelId = pendingMatch.captured(1).toInt(&levelOk);
+            AvmSession *host = this;
+            while (host->avm1ParentSession)
+                host = host->avm1ParentSession;
+            if (levelOk) {
+                const auto level = host->avm1LoadedLevels.constFind(levelId);
+                pendingLevelTarget = level != host->avm1LoadedLevels.cend() &&
+                                     level->pending && !level->session;
+            }
+        }
+        if (!resolved && movie && movie->swf.version == 5 &&
+            !pendingLevelTarget)
             resolved = avm1Root;
         if (resolved && resolved != avm1Root &&
             avmString(resolved->get("name")).isEmpty()) {
@@ -677,11 +704,6 @@ void AvmSession::setAvm1ActionTarget(const AvmValue &target,
                 resolved->set(QStringLiteral("name"), placementName);
         }
         avm1ExecutionTarget = resolved;
-        auto globalPath = path;
-        if (globalPath.startsWith(QLatin1Char('/')))
-            globalPath.remove(0, 1);
-        while (globalPath.endsWith(QLatin1Char('/')))
-            globalPath.chop(1);
         static const QRegularExpression globalLevel(
             QStringLiteral("^_level[0-9]+(?:[/.:]|$)"),
             QRegularExpression::CaseInsensitiveOption);

@@ -41,7 +41,9 @@ must have an entry there. The generator writes one line per fixture in the form
 `[Ver<SOURCE>]name.swf[Ver<AS>]`: the first version is the fixture's source group and the trailing
 version is the SWF header version currently emitted. `[Negative]` marks an intentionally malformed or
 non-playable parser fixture; version-only player runs skip those entries. A full generation rebuilds
-the complete table; version-only generation updates the selected source group.
+the complete table; version-only generation updates the selected source group. Add every deliberately
+malformed fixture to `NEGATIVE_FIXTURES` in `tests/make_fixtures.py` (unless its name already matches
+the generator's negative-fixture naming rules) so the table marks it `[Negative]`.
 
 To emit one source group using a higher SWF header version and test that same source group, run:
 
@@ -57,11 +59,40 @@ the sweep before moving to another group (for example, `python3 tests/make_fixtu
 
 If a higher SWF version legitimately changes a fixture's old scalar pins, use
 `--compare-engines` to compare NSR and Ruffle directly on the fixture's observed scalar keys without
-treating the source-version pins as authoritative:
+treating the source-version pins as authoritative. Threshold checks (`>`) compare whether both
+engines cross the pinned threshold, not whether their counts are identical:
 
 ```sh
 python3 tests/fixture_tests.py --runner both --onlyVersion 1 --compare-engines
 ```
+
+The SWF 5 copies `avm1-root-path-write-global-read-swf5-demo.swf`,
+`avm1-removed-clip-goto-stop-order-swf5-demo.swf`, and
+`menu-loop-level-reload-swf5-demo.swf` pin Ruffle's SWF 5 behavior. The `..` parent token must
+remain atomic: splitting it into dot delimiters made NSR write a child's variable instead of its
+parent's and run a queued action after the child had been removed. The menu-loop copy covers a
+different SWF 5 edge: `SetTarget _level3` during the same DoAction as a local `GetURL` must not
+fall back to the host root while that known level is pending. `cyclic-sprite.swf` is separately
+marked `[Negative]`: its cyclic character graph is refused safely by NSR, while the Ruffle worker
+stack-overflows loading it.
+
+The source-v4 higher-version sweep also found cases where Ruffle itself no longer matches the
+source-v4 pins: `host-extra-stop-after-nav-demo.swf` at v5,
+`avm1-numeric-coercion-swf4-demo.swf` at v5+, and
+`avm1-keypress-toggle-gui-release-swf4-demo.swf` at v7+. Do not treat these alone as NSR
+regressions; verify the higher-version behavior against Adobe before changing engine behavior.
+
+`avm1-branch-recovery-demo.swf` remains a source-v5 baseline fixture, but changing its header to
+v6 makes its intentionally out-of-range negative Jump hang Ruffle and terminate NSR before the
+worker's warmed frame. The cross-version sweep therefore excludes this one fixture with
+`--exclude avm1-branch-recovery-demo.swf` for targets above v5; its source-v5 assertion remains in
+the normal fixture suite. Worker protocol reads have a 60-second deadline by default
+(`NSR_FIXTURE_WORKER_TIMEOUT` overrides it), so a similar case is reported and terminated rather
+than blocking the sweep indefinitely. Pass `--progress` to `fixture_tests.py` to see which
+fixture/engine is currently running. The source-v6 drag/release fixture also stops satisfying its
+v6 event-count pins at v7 in both engines. At those higher versions NSR exposes the counters as
+zero while Ruffle omits them, so the workers do not fully agree; treat it as a version-sensitive
+reference question pending Adobe confirmation, not as an NSR-only regression.
 
 ## ActionTrace instrumentation
 

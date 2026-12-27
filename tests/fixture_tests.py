@@ -26,9 +26,11 @@ list since the previous stage, including startup on the first stage.
 import json
 import os
 import pathlib
+import select
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from sound_cues import SoundCues
 
@@ -37,6 +39,64 @@ REFERENCE_WORKER = ROOT.parent / 'RuffleTrace/target/debug/examples/avm1_debug_w
 NSR_WORKER = pathlib.Path(os.environ.get('NSR_BINARY', ROOT / 'build-container/native-swf-runner'))
 FIXTURE_DIR = ROOT / 'tests/fixtures'
 FIXTURE_VERSION_TABLE = ROOT / 'tests/fixture_version.txt'
+try:
+    WORKER_TIMEOUT_SECONDS = float(os.environ.get('NSR_FIXTURE_WORKER_TIMEOUT', '60'))
+except ValueError:
+    WORKER_TIMEOUT_SECONDS = 60.0
+
+
+class WorkerPipeReader:
+    """Read worker protocol output with a hard deadline instead of blocking forever."""
+
+    def __init__(self, stream, proc, description, cleanup=None):
+        self.stream = stream
+        self.proc = proc
+        self.description = description
+        self.cleanup = cleanup
+        self.fd = stream.fileno()
+        self.buffer = bytearray()
+        self.deadline = time.monotonic() + WORKER_TIMEOUT_SECONDS
+
+    def _read_more(self):
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0 or not select.select([self.fd], [], [], max(0.0, remaining))[0]:
+            if self.proc.poll() is None:
+                self.proc.kill()
+            try:
+                self.proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            if self.cleanup:
+                self.cleanup()
+            raise TimeoutError('%s worker timed out after %d seconds' %
+                               (self.description, int(WORKER_TIMEOUT_SECONDS)))
+        chunk = os.read(self.fd, 65536)
+        if chunk:
+            self.buffer.extend(chunk)
+            return True
+        return False
+
+    def readline(self):
+        while True:
+            newline = self.buffer.find(b'\n')
+            if newline >= 0:
+                line = bytes(self.buffer[:newline + 1])
+                del self.buffer[:newline + 1]
+                return line
+            if not self._read_more():
+                if not self.buffer:
+                    return b''
+                line = bytes(self.buffer)
+                self.buffer.clear()
+                return line
+
+    def read_exact(self, count):
+        while len(self.buffer) < count:
+            if not self._read_more():
+                raise EOFError('worker sent a short frame')
+        data = bytes(self.buffer[:count])
+        del self.buffer[:count]
+        return data
 
 def load_fixture_version_groups():
     """Read source-group membership, independent of a fixture's current header byte."""
@@ -160,10 +220,12 @@ def run_engine(kind, fixture, stages):
     with open(reference_log or os.devnull, 'wb') as log:
         proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=log, env=env)
+    reader = WorkerPipeReader(proc.stdout, proc, '%s %s' % (kind, fixture),
+                              cleanup=(worker_json.unlink if worker_json is not None else None))
 
     def read_json():
         while True:
-            line = proc.stdout.readline()
+            line = reader.readline()
             if not line:
                 return None
             text = line.decode('utf-8', 'replace').strip()
@@ -190,13 +252,11 @@ def run_engine(kind, fixture, stages):
             raise RuntimeError('worker exited before its warmed frame')
         if frame.get('type') == 'frame':
             break
-    marker = proc.stdout.readline().split()
+    marker = reader.readline().split()
     if len(marker) >= 2 and marker[0].startswith(b'@FRAME'):
         remaining = int(marker[1])
         while remaining > 0:
-            chunk = proc.stdout.read(min(remaining, 1 << 20))
-            if not chunk:
-                raise RuntimeError('worker sent a short frame')
+            chunk = reader.read_exact(min(remaining, 1 << 20))
             remaining -= len(chunk)
 
     def dump():
@@ -243,7 +303,14 @@ def run_engine(kind, fixture, stages):
         states.append(state)
     send({'command': 'quit'})
     read_json()
-    proc.wait(timeout=10)
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2)
+        if worker_json is not None:
+            worker_json.unlink(missing_ok=True)
+        raise TimeoutError('%s %s worker did not exit after quit' % (kind, fixture))
     if worker_json is not None:
         worker_json.unlink(missing_ok=True)
     return states
@@ -301,6 +368,13 @@ def compare_states(nsr, ruffle, checks, tol):
             left = any(name.startswith(key) for name in nsr)
             right = any(name.startswith(key) for name in ruffle)
             equal = left == right
+        elif kind == '>':
+            left = nsr.get(key)
+            right = ruffle.get(key)
+            left_number = _num(left)
+            right_number = _num(right)
+            equal = ((left_number is not None and left_number > _expected) ==
+                     (right_number is not None and right_number > _expected))
         elif kind == 'bool':
             left = None if key not in nsr else truthy(nsr[key])
             right = None if key not in ruffle else truthy(ruffle[key])
@@ -334,8 +408,10 @@ Options:
   --fixture-dir DIR Read SWFs and assertion JSON from DIR
   --maxVersion N    Include SWFs with a current header version at most N
   --onlyVersion N   Include the source fixture group N (--only-ver alias)
+  --exclude NAME    Skip this fixture (repeatable; useful for known high-version hangs)
   --compare-engines Compare engines on fixture scalar keys, ignoring source-version pins
   --jobs N          Run up to N fixtures concurrently (default: 1)
+  --progress        Print fixture/engine starts and completions to stderr
   -h, --help        Show this help and exit
 ''')
         return 0
@@ -346,6 +422,8 @@ Options:
     onlyVersion = None
     compareEngines = False
     jobs = 1
+    excluded = set()
+    progress = False
     for index, value in enumerate(args):
         if value == '--runner':
             runner = args[index + 1]
@@ -359,8 +437,12 @@ Options:
             onlyVersion = int(args[index + 1])
         elif value == '--fixture-dir':
             FIXTURE_DIR = pathlib.Path(args[index + 1]).resolve()
+        elif value == '--exclude':
+            excluded.add(args[index + 1])
         elif value == '--compare-engines':
             compareEngines = True
+        elif value == '--progress':
+            progress = True
         elif value == '--jobs':
             jobs = int(args[index + 1])
     engines = {'nsr': ['nsr'], 'ruffle': ['ruffle'], 'both': ['nsr', 'ruffle']}[runner]
@@ -392,6 +474,8 @@ Options:
             # Compatibility for an ungenerated checkout; the full generator writes
             # fixture_version.txt and version sweeps must use that source grouping.
             fixtures = [f for f in fixtures if swfVersion(f) == onlyVersion]
+    skipped_excluded = [fixture for fixture in fixtures if fixture in excluded]
+    fixtures = [fixture for fixture in fixtures if fixture not in excluded]
     missing = [fixture for fixture in fixtures if not (FIXTURE_DIR / fixture).is_file()]
     if missing:
         raise SystemExit('Version table entries are missing SWFs: ' + ', '.join(missing))
@@ -403,14 +487,25 @@ Options:
         engine_states = {}
         messages = []
         failures = 0
+        if progress:
+            print('[fixture start] %s' % fixture, file=sys.stderr, flush=True)
         for kind in engines:
+            if progress:
+                print('[engine start] %s %s' % (fixture, kind),
+                      file=sys.stderr, flush=True)
             try:
                 states = run_engine(kind, fixture, stages)
             except Exception as error:  # worker died: report, keep sweeping
                 messages.append('%s [%s] CRASH: %s' % (fixture, kind, error))
                 failures += 1
+                if progress:
+                    print('[engine failed] %s %s: %s' % (fixture, kind, error),
+                          file=sys.stderr, flush=True)
                 continue
             engine_states[kind] = states
+            if progress:
+                print('[engine done] %s %s' % (fixture, kind),
+                      file=sys.stderr, flush=True)
             if compareEngines:
                 continue
             for stage, state in zip(stages, states):
@@ -424,6 +519,9 @@ Options:
                 for fail in compare_states(left, right, stage['checks'], tol):
                     messages.append('%s [duel] %s' % (fixture, fail))
                     failures += 1
+        if progress:
+            print('[fixture done] %s failures=%d' % (fixture, failures),
+                  file=sys.stderr, flush=True)
         return messages, failures
 
     if jobs == 1:
@@ -443,6 +541,8 @@ Options:
     if skipped_negative:
         print('fixture_tests: skipped %d negative fixtures from version group %d' %
               (len(skipped_negative), onlyVersion))
+    if skipped_excluded:
+        print('fixture_tests: excluded %d requested fixtures' % len(skipped_excluded))
     return 1 if total_fail else 0
 
 if __name__ == '__main__':

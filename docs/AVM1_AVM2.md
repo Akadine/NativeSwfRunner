@@ -739,6 +739,19 @@ matching Ruffle's action queue even when the descendant still has a local
 regular sibling result at `order=2`; `avm1-goto-child-call-parent-gotolabel-order-demo.swf`
 pins the ancestor-rewind case at `order=34` on both engines.
 
+SWF 5 adds dot-qualified target paths, but the `..` parent token remains a single
+component even when the variable separator is `:`. NSR now recognizes that token
+before splitting the remaining path on dots. The SWF 5 copies
+`avm1-removed-clip-goto-stop-order-swf5-demo.swf` and
+`avm1-root-path-write-global-read-swf5-demo.swf` pin parent-target navigation and
+variable writes across the SWF 4→5 boundary.
+
+A SWF 5 `SetTarget _levelN` issued in the same DoAction as a local `GetURL` must
+not use the SWF 5 invalid-path fallback to retarget the host while that known
+level is still loading. NSR now preserves the unresolved pending level target;
+`menu-loop-level-reload-swf5-demo.swf` pins the host playhead continuing to frame
+3 while the reloaded level remains at frame 0.
+
 Within a live Goto destination cohort, entries for clips already in the
 destination timeline stay ahead of the destination action, while a genuinely
 fresh placement born on that destination frame runs after the destination's

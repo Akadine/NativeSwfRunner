@@ -2276,6 +2276,12 @@ AvmObjectPtr AvmSession::resolveAvm1TargetObject(const AvmValue &target,
     QStringList pathParts;
     if (slashPath)
         pathParts = path.split(QLatin1Char('/'), Qt::KeepEmptyParts);
+    else if (swf5PathSyntax && path == QStringLiteral(".."))
+        // SWF 5 adds dot-qualified paths, but the `..:` parent token remains a
+        // single target-path component (Ruffle's resolve_target_path checks it
+        // before treating '.' as a delimiter). Variable paths like `..:score`
+        // first resolve the left side, which is exactly `..` here.
+        pathParts = {path};
     else if (swf5PathSyntax)
         pathParts = path.split(QLatin1Char('.'), Qt::KeepEmptyParts);
     else

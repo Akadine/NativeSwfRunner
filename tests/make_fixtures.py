@@ -1518,6 +1518,10 @@ root_path_write_tags = (
     doAction(root_path_write_initial_actions) + tag(1) + tag(1))
 (out/'avm1-root-path-write-global-read-swf4-demo.swf').write_bytes(
     swf(movie(root_path_write_tags, frames=2), version=4))
+# SWF 5 adds dot-qualified paths, but `..:score` still uses the parent target
+# token. Keep a v5 copy so version-group runs pin the same reference behavior.
+(out/'avm1-root-path-write-global-read-swf5-demo.swf').write_bytes(
+    swf(movie(root_path_write_tags, frames=2), version=5))
 
 avm1_delete2_actions = (
     avm1_push_string('deleteTarget') + avm1_push_s32(9) + bytes([0x1d]) +
@@ -5299,6 +5303,10 @@ removed_goto_order_root = (
     swf_builder.addPlaceObject2(2, 913, name='regular') + tag(1) + tag(1))
 (out/'avm1-removed-clip-goto-stop-order-demo.swf').write_bytes(
     swf(movie(removed_goto_order_root, frames=2), version=3))
+# The SWF 5 copy pins `SetTarget("..")` as a parent path even though dots are
+# now path delimiters. Ruffle drops the queued entry after the parent removes it.
+(out/'avm1-removed-clip-goto-stop-order-swf5-demo.swf').write_bytes(
+    swf(movie(removed_goto_order_root, frames=2), version=5))
 # The child is already in the global clip list when its frame-2 action and its
 # parent's frame-2 Goto run together. Its existing sequence should keep the
 # child entry before the parent's Goto destination Stop.
@@ -6784,6 +6792,10 @@ menu_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   doAction(menu_level_actions + bytes([0x07, 0])) + tag(1))
 (out/'menu-loop-level-reload-demo.swf').write_bytes(
     swf(movie(menu_host_root, frames=3), version=4))
+# SWF 5 regression: a same-block SetTarget to an asynchronously loading
+# `_level3` must not fall back to the host root for its following GotoFrame.
+(out/'menu-loop-level-reload-swf5-demo.swf').write_bytes(
+    swf(movie(menu_host_root, frames=3), version=5))
 # A stage stopped by a root-aimed Stop (0x07) accumulates no player frames, so a loaded level
 # stops being credited and its clock freezes until an authored GotoAndPlay (0x81) restarts the
 # stage (`../RuffleTrace core/src/player.rs:559-565` returns before `frame_accumulator += time
@@ -9566,6 +9578,9 @@ NEGATIVE_FIXTURES=frozenset({
     'button2-partial-tail-demo','button2-unknown-filter-demo','button2-filter-overflow-demo','button2-color-overflow-demo',
     'clip-action-demo','sound-info-truncated-boundary-demo',
     'sound-stream-mp3-truncated-head-demo',
+    # This well-formed character graph is cyclic and intentionally rejected by
+    # NSR; the Ruffle debug worker overflows its stack while attempting to load it.
+    'cyclic-sprite',
     # Containers/tags the corpus exists to reject: a ZWS stream under a pre-13 version,
     # a FileLength past the reader limit, and a DefineMorphShape shipped as its 2-byte
     # character ID alone.

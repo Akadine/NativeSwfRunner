@@ -547,6 +547,11 @@ EXPECT = {
              ('=', 'avm1.root.pathObserved', 2),
              ('=', 'avm1.root.bareObserved', 0)]),
     ],
+    'avm1-root-path-write-global-read-swf5-demo.swf': [
+        (2, [('=', 'avm1.root.score', 2),
+             ('=', 'avm1.root.pathObserved', 2),
+             ('=', 'avm1.root.bareObserved', 0)]),
+    ],
     'avm1-named-parent-subtree-instance-order-swf4-demo.swf': [
         (1, [('=', 'avm1.clip._root.box#1.characterId', 95),
              ('=', 'avm1.clip._root.box#1.instance1#1.characterId', 96),
@@ -631,6 +636,9 @@ EXPECT = {
          [('=', 'avm1.root.order', 32.0)]),
     ],
     'avm1-removed-clip-goto-stop-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 2.0)]),
+    ],
+    'avm1-removed-clip-goto-stop-order-swf5-demo.swf': [
         (1, [('=', 'avm1.root.order', 2.0)]),
     ],
     'avm1-goto-bound-child-player-pass-order-demo.swf': [
@@ -1011,6 +1019,16 @@ EXPECT = {
     # Re-derived under the sweep's own schedule (8 one-frame `tick = 1 dt=0.034` commands, like fixture_tests.py's
     # stage ticks), debug-tmp/duel-audit/menu-loop/duel-sched.probe.txt: the reference answers `_root.frameEntries` 9
     'menu-loop-level-reload-demo.swf': [
+        (8, [
+            ('=', 'avm1.clip._root.frameEntries', 9),
+            ('=', 'avm1.clip._root.currentFrame', 3),
+            ('=', 'avm1.clip._level3.frameEntries', 8),
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+    ],
+    'menu-loop-level-reload-swf5-demo.swf': [
         (8, [
             ('=', 'avm1.clip._root.frameEntries', 9),
             ('=', 'avm1.clip._root.currentFrame', 3),
