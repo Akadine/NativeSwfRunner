@@ -276,7 +276,7 @@ int main(int argc, char **argv) {
                 QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
             worker.start(
                 workerExecutable, cadenceFixture,
-                [&](const QImage &frame, uint64_t) {
+                [&](const QImage &frame, uint64_t, uint16_t) {
                     if (frame.isNull())
                         return;
                     ++deliveredFrames;
@@ -314,7 +314,7 @@ int main(int argc, char **argv) {
                 QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
             worker.start(
                 workerExecutable, cadenceFixture,
-                [&](const QImage &frame, uint64_t tick) {
+                [&](const QImage &frame, uint64_t tick, uint16_t) {
                     if (frame.isNull())
                         return;
                     if (!initialFrameSeen) {
@@ -414,8 +414,12 @@ int main(int argc, char **argv) {
                 centeredInput = centeredInput &&
                                 surface.framePoint(QPoint(300, 300)) == QPoint(200, 100);
             }
-            check(centeredInput,
-                  "Pointer mapping must use the same transform as native-stage display scaling");
+            surface.setInteractivePointer(true);
+            const bool handCursor = surface.cursor().shape() == Qt::PointingHandCursor;
+            surface.setInteractivePointer(false);
+            const bool arrowCursor = surface.cursor().shape() == Qt::ArrowCursor;
+            check(centeredInput && handCursor && arrowCursor,
+                  "Pointer mapping or interactive hand-cursor feedback is incorrect");
         }
         {
             using Mode = nsr::StageQuality::Mode;
@@ -11419,12 +11423,39 @@ int main(int argc, char **argv) {
         const auto lateButtonRollOver = s.avm1GlobalProperty("lateButtonRollOverCount");
         const auto lateButtonMouseUpBeforePress =
             s.avm1GlobalProperty("lateButtonMouseUpCount");
+        const auto lateButtonClipTargets =
+            s.movie->clipActionsAtPoint(s.tick, QPointF(10, 10), s.resolution);
         check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 24 &&
+                  s.pointerButtonTarget == 24 &&
+                  lateButtonClipTargets.size() == 2 &&
                   std::get_if<double>(&lateButtonRollOver) &&
                   std::get<double>(lateButtonRollOver) == 1. &&
                   std::get_if<double>(&lateButtonMouseUpBeforePress) &&
                   std::get<double>(lateButtonMouseUpBeforePress) == 0.,
               "A stationary pointer did not roll over a Button2 entering on the next frame");
+        s.open(dir + "/avm1-button2-late-hover-swf6-demo.swf");
+        const auto lateHoverInitial = s.avm1GlobalProperty("lateButtonHoverCount");
+        check(s.movie->swf.version == 6 &&
+                  s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 0 &&
+                  std::get_if<double>(&lateHoverInitial) &&
+                  std::get<double>(lateHoverInitial) == 0.,
+              "Late Button2 CondAction fixture exposed its future hit target");
+        s.resume();
+        s.enqueueInput({"mousemove", 10, 10, false});
+        s.advance(0.0);
+        const auto lateHoverBeforeFrame = s.avm1GlobalProperty("lateButtonHoverCount");
+        check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 0 &&
+                  s.pointerButtonTarget == 0 &&
+                  std::get_if<double>(&lateHoverBeforeFrame) &&
+                  std::get<double>(lateHoverBeforeFrame) == 0.,
+              "A future Button2 CondAction ran during an earlier pointer move");
+        s.advance(1.0 / s.movie->swf.fps);
+        const auto lateHoverAfterFrame = s.avm1GlobalProperty("lateButtonHoverCount");
+        check(s.movie->buttonAtPoint(s.tick, QPointF(10, 10), s.resolution) == 25 &&
+                  s.pointerButtonTarget == 25 &&
+                  std::get_if<double>(&lateHoverAfterFrame) &&
+                  std::get<double>(lateHoverAfterFrame) == 1.,
+              "Late Button2 did not run its rollover CondAction when it entered under the pointer");
         s.open(dir + "/input-late-button-arrival-swf6-demo.swf");
         const auto lateButtonInitial = s.avm1GlobalProperty("lateButtonMouseUpCount");
         check(s.movie->swf.version == 6 &&

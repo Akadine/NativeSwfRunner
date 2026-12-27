@@ -3,6 +3,40 @@
 See [`RULED_OUT.md`](RULED_OUT.md) for measured approaches that were reverted
 or not retained.
 
+## 2026-12-26: alphabase56 Button2 rollover at frame entry
+
+The east-room trace's `first_div` was a DefineButton2 rollover action, not an
+east-click handler: Ruffle ran the 15-record `IdleToOverUp` condition on
+button asset 235 (`instance216`). In the deliberate 12-frame early-click
+route, that action first appears at normalized row 4728 on Ruffle while NSR
+has not hit the button yet. The hover-only probe after those same 12 frames
+matches; the difference is at the click boundary. With one more frame before
+the click, the button enters under the stationary pointer and both engines run
+the condition at frame entry; the east-click and +4/+8-frame trace windows all
+match (`duel-rollover-fixed-frame13.probe.txt`, `first_div=None`). This keeps
+the remaining one-frame boundary visible rather than normalizing away the
+button target or changing the global playback clock.
+
+The generated `avm1-button2-late-hover-swf6-demo.swf` isolated the engine
+behavior. Before the fix, hovering over its empty first root frame made NSR
+run the future button's condition (`lateButtonHoverCount=1`) while Ruffle
+stayed at 0. `Movie::buttonAtPoint` had applied the first-populated-root-frame
+fallback to AVM1 even though the existing convention is AVM2-specific. The
+fallback is now gated by `actionScript3`. Separately, frame binding refreshes
+the button's visual hit target several times before scripts settle, so
+`AvmSession` now keeps the last condition-action target separately and
+dispatches the one matching hover/drag transition after the frame's pointer
+target has settled. The fixture asserts count 0 before and after the early
+pointer move, then count 1 on frame 2; it passes on both engines. No SWF or
+generated assertion JSON is tracked; `tests/make_fixtures.py` and
+`tests/emit_assertions.py` remain the sources.
+
+Validation: Debug runtime-tests pass 2,802 assertions, Debug CTest passes 5/5,
+and the full fixture sweep passes 164 fixtures × 2 engines with zero failures.
+The Release `native-swf-runner` and `runtime-tests` targets rebuild in `build/`
+with diagnostics/scalars disabled; the external fixture suite is not run
+against that configuration.
+
 ## 2026-12-24: digininja target lookup and first-div
 
 The headless route (play, hold Up for five frames, release Up, then press

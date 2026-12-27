@@ -826,6 +826,8 @@ void AvmSession::openPreparedMovie(
     pointerButtonTarget = 0;
     pointerButtonParentPath.clear();
     pointerButtonInstanceKey.clear();
+    pointerClipActionTargets.clear();
+    pointerClipActionKey.clear();
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     input.clear();
@@ -1596,6 +1598,8 @@ void AvmSession::close() {
     pointerButtonTarget = 0;
     pointerButtonParentPath.clear();
     pointerButtonInstanceKey.clear();
+    pointerClipActionTargets.clear();
+    pointerClipActionKey.clear();
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     avm1Globals.clear();

@@ -692,6 +692,11 @@ def main() -> int:
                     for poll, keys in route["poll"].items():
                         key = keys[0] if name == "nsr" and len(keys) > 1 else keys[-1]
                         report.append(f"    {name}.{poll}={scalar_value(values, key)} ({key})")
+                    dump_filter = os.environ.get("NSR_PROBE_DUMP_FILTER", "").lower()
+                    if dump_filter:
+                        for key in sorted(values):
+                            if dump_filter in key.lower():
+                                report.append(f"    {name}.match {key}={values[key]}")
                 if len(states) == 2:
                     ignore = route.get("compare_ignore", [])
                     diffs, advisory, ignored = compare_states(states["nsr"], states["ruffle"], ignore)

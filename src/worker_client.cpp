@@ -66,7 +66,7 @@ WorkerClient::WorkerClient() {
                                   .arg(QLatin1String(
                                       workerFrameFormatName(pendingFrameFormat))));
                 if (!image.isNull() && frameHandler)
-                    frameHandler(image, pendingTick);
+                    frameHandler(image, pendingTick, pendingPointerButtonTarget);
                 dispatchIfIdle();
                 continue;
             }
@@ -120,6 +120,8 @@ WorkerClient::WorkerClient() {
                 pendingTick = object["tick"].toString().toULongLong(&ok);
                 if (!ok)
                     pendingTick = 0;
+                pendingPointerButtonTarget =
+                    uint16_t(std::clamp(object["pointerButtonTarget"].toInt(), 0, 65535));
                 const auto simulationFrames =
                     object["simulationFrameSequence"].toString().toULongLong(&ok);
                 if (ok) {

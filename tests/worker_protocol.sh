@@ -41,6 +41,7 @@ fi
 grep -q '"type":"focus"' "$output"
 grep -q '"type":"resized"' "$output"
 grep -q '"type":"frame"' "$output"
+[ "$(grep -c '"pointerButtonTarget":' "$output")" -eq 9 ]
 [ "$(grep -c '"type":"frame"' "$output")" -eq 9 ]
 grep -q '"simulationFrameSequence":"' "$output"
 # The worker reports ticks on the reference's 1-based clock, so the second tick of
@@ -80,6 +81,7 @@ while position < len(blob):
     elif line.startswith(b"{"):
         message = json.loads(line)
         if message.get("type") == "frame":
+            assert isinstance(message.get("pointerButtonTarget"), int)
             pending = message
 assert raw_frames == 3
 assert png_frames == 6

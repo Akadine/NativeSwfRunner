@@ -139,7 +139,8 @@ uint16_t Movie::buttonAtPoint(
             // interactive content on the first populated frame. Root AVM2
             // binding already follows that convention; button hit testing
             // must use the same frame or clicks can never reach the menu.
-            if (depth == 0 && timeline.frames[frameIndex].isEmpty()) {
+            if (depth == 0 && actionScript3 &&
+                timeline.frames[frameIndex].isEmpty()) {
                 const auto populated = std::find_if(
                     timeline.frames.cbegin(), timeline.frames.cend(),
                     [](const auto &placements) { return !placements.isEmpty(); });
@@ -431,24 +432,45 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
                                      ? *overrideIt->frame
                                      : frameTick >= placement.birth ? frameTick - placement.birth : 0;
                 bool answered = false;
-                if (const auto sprite = sprites.constFind(placement.id);
-                    sprite != sprites.cend())
+                if (buttonAssets.contains(placement.id)) {
+                    // A Button2 is hit-tested from its HitState records, not
+                    // from the button character's ordinary bounds. Count that
+                    // nested hit as an answer so MovieClip ClipActions on its
+                    // ancestors receive the same bubbling pointer event.
+                    for (const auto &hitRecord : buttonRecords.value(placement.id)) {
+                        if (!(hitRecord.stateFlags & 8u) || !hitRecord.characterId)
+                            continue;
+                        const auto localBounds = characterBounds(hitRecord.characterId);
+                        if (localBounds.isEmpty())
+                            continue;
+                        const auto hitBounds = placementMatrix.mapRect(
+                            hitRecord.matrix.mapRect(localBounds));
+                        bool recordInvertible = false;
+                        const auto characterPoint = hitRecord.matrix
+                                                        .inverted(&recordInvertible)
+                                                        .map(childQuery);
+                        if (recordInvertible && hitBounds.contains(query) &&
+                            characterContains(hitRecord.characterId, 0, characterPoint)) {
+                            answered = true;
+                            break;
+                        }
+                    }
+                } else if (const auto sprite = sprites.constFind(placement.id);
+                           sprite != sprites.cend()) {
                     answered = answer(*sprite, age, childQuery, depth + 1, instanceKey);
+                }
                 if (!answered && !placement.clipActions.isEmpty() &&
-                    characterContains(placement.id, age, childQuery)) {
+                    characterContains(placement.id, age, childQuery))
                     answered = true;
+                if (answered && !placement.clipActions.isEmpty()) {
                     // The deepest placement that still contains the point is the hover
                     // target; a deeper answer already wrote its own, deeper key.
-                    if (hoveredInstanceKey)
+                    if (hoveredInstanceKey && hoveredInstanceKey->isEmpty())
                         *hoveredInstanceKey = instanceKey;
+                    chain += placement.clipActions;
                 }
                 if (!answered)
                     continue;
-                // Deeper handlers were appended while their own recursion
-                // unwound, so the chain stays inside-out: pointer-most clip
-                // first, then every ancestor that carries handlers.
-                if (!placement.clipActions.isEmpty())
-                    chain += placement.clipActions;
                 return true;
             }
             return false;

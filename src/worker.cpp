@@ -202,6 +202,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                         {"width", width},
                         {"height", height},
                         {"tick", workerTick(session)},
+                        {"pointerButtonTarget", int(session.pointerButtonTarget)},
                         {"quality", session.movie->stageQuality->token()},
                         {"simulationFrameSequence",
                          QString::number(session.simulationFrameSequence)}});

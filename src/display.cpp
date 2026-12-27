@@ -127,6 +127,13 @@ void QtDisplaySurface::setPausedOverlay(bool paused) {
     update();
 }
 
+void QtDisplaySurface::setInteractivePointer(bool interactive) {
+    if (interactive)
+        setCursor(Qt::PointingHandCursor);
+    else
+        unsetCursor();
+}
+
 void QtDisplaySurface::setScaleMode(DisplayScaleMode mode) {
     if (scaleMode == mode)
         return;

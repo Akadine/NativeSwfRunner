@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <limits>
 
@@ -107,7 +108,7 @@ inline constexpr WorkerDispatch workerNextDispatch(bool renderAfterSimulationSte
 
 class WorkerClient {
   public:
-    using FrameHandler = std::function<void(const QImage &, uint64_t)>;
+    using FrameHandler = std::function<void(const QImage &, uint64_t, uint16_t)>;
     using StatusHandler = std::function<void(const QString &)>;
     using SoundHandler = std::function<void(const QJsonObject &)>;
 
@@ -148,6 +149,7 @@ class WorkerClient {
     QString negotiatingFormat = QLatin1String(workerPngFrameFormat);
     bool awaitingNegotiation = false;
     uint64_t pendingTick = 0;
+    uint16_t pendingPointerButtonTarget = 0;
     uint64_t lastSimulationFrameSequence = 0;
     QString workerExecutable;
     QString swfPath;

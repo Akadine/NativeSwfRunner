@@ -29,6 +29,7 @@ class DisplaySurface {
     virtual ~DisplaySurface() = default;
     virtual void present(const QImage &frame) = 0;
     virtual void showMessage(const QString &message) = 0;
+    virtual void setInteractivePointer(bool interactive) = 0;
     virtual void setInputHandler(
         std::function<void(const QString &, int, int, bool, int)> handler) = 0;
     virtual void setFocusHandler(std::function<void(bool)> handler) = 0;
@@ -40,6 +41,7 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     explicit QtDisplaySurface(QWidget *parent = nullptr);
     void present(const QImage &frame) override;
     void showMessage(const QString &message) override;
+    void setInteractivePointer(bool interactive) override;
     void setPausedOverlay(bool paused);
     void setScaleMode(DisplayScaleMode mode);
     void setLetterbox(bool enabled);

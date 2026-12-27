@@ -1128,10 +1128,11 @@ class Window : public QMainWindow {
             workerFrameReady = false;
             worker.start(
                 workerExecutable, gamePath,
-                [this](const QImage &frame, uint64_t tick) {
+                [this](const QImage &frame, uint64_t tick, uint16_t pointerButtonTarget) {
                     workerFrame = frame;
                     workerFrameReady = true;
                     session.tick = tick;
+                    canvas->setInteractivePointer(pointerButtonTarget != 0);
                     if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                         Logger::global()
                             .scoped("worker.frames")
@@ -1271,12 +1272,16 @@ class Window : public QMainWindow {
         preview->setEnabled(loaded);
         if (!loaded) {
             canvas->setPausedOverlay(false);
+            canvas->setInteractivePointer(false);
             banner->setText("Open a SWF • Fresh compilation each run • No compiled-code cache");
             info->setText("Development build · Drop a local SWF here");
             canvas->showMessage("Open a SWF to begin");
             setWindowTitle("Native SWF Runner — development build");
         } else {
             canvas->setPausedOverlay(runnerState == RunnerState::Paused && session.playable);
+            if (!worker.running())
+                canvas->setInteractivePointer(!previewing && session.playable &&
+                                              session.pointerButtonTarget != 0);
             const auto playbackState =
                 runnerState == RunnerState::Running
                     ? QStringLiteral("Running")

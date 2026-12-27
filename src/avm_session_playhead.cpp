@@ -174,6 +174,27 @@ void AvmSession::advance(double seconds) {
     // a movie is paused or waiting for unsupported APIs.
     auto frameInput = takeInput();
     bool pointerStateMayHaveChanged = false;
+    const auto updatePointerClipActionHover =
+        [this](const QVector<ClipActionSet> &targets, const QString &key,
+               bool dispatchRollovers) {
+            if (key == pointerClipActionKey) {
+                pointerClipActionTargets = targets;
+                return false;
+            }
+            const auto previousKey = pointerClipActionKey;
+            if (dispatchRollovers && !pointerClipActionTargets.isEmpty())
+                dispatchClipActions(pointerClipActionTargets, 0x4000u); // ClipEventRollOut
+            if (dispatchRollovers && !targets.isEmpty())
+                dispatchClipActions(targets, 0x2000u); // ClipEventRollOver
+            if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
+                Logger::global().scoped("session.input").debug(
+                    "clip-action pointer old=" + previousKey.toStdString() +
+                    " new=" + key.toStdString() +
+                    " rollover=" + std::to_string(dispatchRollovers ? 1 : 0));
+            pointerClipActionTargets = targets;
+            pointerClipActionKey = key;
+            return dispatchRollovers;
+        };
     if (!frameInput.empty()) {
         if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global()
@@ -306,7 +327,7 @@ void AvmSession::advance(double seconds) {
                                                             "NSR_TRACE_INPUT"),
                                                     &buttonParentPath, &buttonInstanceKey,
                                                     runtimeItems);
-                if (event.type == "mouse")
+                if (event.type == "mouse" || event.type == "mousemove")
                     // Keep every target tied to the display list that received
                     // this physical event. Button actions below can navigate
                     // immediately; re-hit-testing ClipActions afterward would
@@ -317,16 +338,16 @@ void AvmSession::advance(double seconds) {
                     mouseClipActionTargets = movie->clipActionsAtPoint(
                         tick, QPointF(double(event.x), double(event.y)), resolution,
                         &timelineFrameOverrides, &hoveredClipActionKey);
-                if (event.type == "mouse")
-                    // A Button2 owns the complete press/release gesture. Its
-                    // press action may navigate before the matching release;
-                    // do not let that release leak to a MovieClip newly placed
-                    // beneath the same pointer in the destination frame.
-                    // SWF 9 is the minimum format for ActionScript 3's event
-                    // flow; earlier Button2 gestures consume propagation.
+                if (event.type == "mouse") {
+                    // Only a Button2 that received this gesture's press owns
+                    // its release. A button that appears under the pointer
+                    // after mouse-down must not swallow the new MovieClip's
+                    // MouseUp ClipAction. SWF 9 is the minimum version for
+                    // ActionScript 3's propagating event flow.
                     buttonConsumesMouseEvent = movie->swf.version < 9 &&
-                                               (buttonTarget != 0 ||
-                                                (!event.pressed && pressedButtonTarget != 0));
+                                               (event.pressed ? buttonTarget != 0
+                                                              : pressedButtonTarget != 0);
+                }
                 if (event.type == "mouse" && event.pressed) {
                     const bool hadFocusedEditableText =
                         !focusedEditableTextParentKey.isEmpty();
@@ -376,6 +397,9 @@ void AvmSession::advance(double seconds) {
                                            pointerPressed ? 0x0010u : 0x0002u);
                     dispatchButtonMask(buttonTarget, buttonParentPath,
                                        pointerPressed ? 0x0020u : 0x0001u);
+                    pointerButtonActionTarget = buttonTarget;
+                    pointerButtonActionParentPath = buttonParentPath;
+                    pointerButtonActionInstanceKey = buttonInstanceKey;
                     // Adobe CLIPEVENTFLAGS names the hover pair ClipEventRollOver
                     // 0x2000 and ClipEventRollOut 0x4000; the 0x200/0x400 pair this
                     // dispatch used before those names are ClipEventInitialize and
@@ -383,15 +407,19 @@ void AvmSession::advance(double seconds) {
                     // This leg still runs only when the button target changes, so a
                     // clip entered with no button under it gets no hover event yet —
                     // that gating is the next item on this leg, not the bit names.
-                    if (pointerButtonTarget)
-                        dispatchClipActions(0x4000u); // ClipEventRollOut
-                    if (buttonTarget)
-                        dispatchClipActions(0x2000u); // ClipEventRollOver
                 }
                 if (event.type == "mousemove") {
                     pointerButtonTarget = buttonTarget;
                     pointerButtonParentPath = buttonParentPath;
                     pointerButtonInstanceKey = buttonInstanceKey;
+                }
+                if (event.type == "mouse" || event.type == "mousemove") {
+                    const bool dispatchRollovers =
+                        event.type == "mousemove" ? !pointerPressed : !event.pressed;
+                    if (updatePointerClipActionHover(mouseClipActionTargets,
+                                                     hoveredClipActionKey,
+                                                     dispatchRollovers))
+                        pointerStateMayHaveChanged = true;
                 }
                 if (buttonTarget) {
                     const auto nextState =
@@ -810,6 +838,104 @@ void AvmSession::advance(double seconds) {
         pointerButtonParentPath = nextParentPath;
         pointerButtonInstanceKey = nextInstanceKey;
     };
+    const auto refreshPointerClipActionTarget = [this, &updatePointerClipActionHover]() {
+        if (!movie || !hasPointerStagePosition || resolution.width() <= 0 ||
+            resolution.height() <= 0)
+            return false;
+        const QRectF stage(movie->swf.x, movie->swf.y,
+                           movie->swf.width, movie->swf.height);
+        if (stage.width() <= 0. || stage.height() <= 0.)
+            return false;
+        const auto scale = std::min(resolution.width() / stage.width(),
+                                    resolution.height() / stage.height());
+        if (scale <= 0.)
+            return false;
+        const QPointF viewportOffset(
+            (resolution.width() - stage.width() * scale) / 2.,
+            (resolution.height() - stage.height() * scale) / 2.);
+        const auto viewportPosition =
+            (pointerStagePosition - QPointF(stage.left(), stage.top())) * scale +
+            viewportOffset;
+        QString nextKey;
+        const auto nextTargets = movie->clipActionsAtPoint(
+            tick, viewportPosition, resolution, &timelineFrameOverrides, &nextKey);
+        // Ruffle re-evaluates the stationary pointer after frame mutations,
+        // including when a click is held across the transition. Deliver the
+        // resulting ClipEventRollOver/Out before the release is processed.
+        return updatePointerClipActionHover(nextTargets, nextKey, true);
+    };
+    const auto refreshPointerButtonActionTarget =
+        [this, &refreshButtonPointerTarget]() {
+            const auto nextButton = pointerButtonTarget;
+            const auto nextParentPath = pointerButtonParentPath;
+            const auto nextInstanceKey = pointerButtonInstanceKey;
+            if (nextButton == pointerButtonActionTarget &&
+                nextInstanceKey == pointerButtonActionInstanceKey)
+                return false;
+
+            const auto previousButton = pointerButtonActionTarget;
+            const auto previousParentPath = pointerButtonActionParentPath;
+            const auto previousInstanceKey = pointerButtonActionInstanceKey;
+            const auto parentObject = [this](const QString &path) {
+                if (path.isEmpty() || path == QStringLiteral("root"))
+                    return avm1Root;
+                if (const auto placed = avm1TimelineInstances.value(path))
+                    return placed;
+                for (const auto &weak : avm1DynamicClones) {
+                    if (const auto clone = weak.lock(); clone &&
+                        avmString(clone->get("__timelineInstanceKey")) == path)
+                        return clone;
+                }
+                return AvmObjectPtr{};
+            };
+            const auto dispatch = [this, &parentObject](uint16_t id,
+                                                        const QString &parentPath,
+                                                        uint32_t condition) {
+                if (!movie || !id)
+                    return;
+                const auto parent = parentObject(parentPath);
+                for (const auto &set : movie->buttonActionSets.value(id)) {
+                    if (!buttonConditionMatches(set, condition))
+                        continue;
+                    if (executeActionRecords(set.records, {}, parent))
+                        break;
+                }
+            };
+
+            const auto previousObject = previousInstanceKey.isEmpty()
+                                            ? AvmObjectPtr{}
+                                            : avm1TimelineInstances.value(previousInstanceKey);
+            const bool previousIsPlaced =
+                previousButton && previousObject &&
+                avmTruthy(previousObject->get("__timelinePlaced"));
+            if (!pointerPressed) {
+                if (previousIsPlaced) {
+                    queueButtonSounds(previousButton, 0); // OverUp to Idle
+                    dispatch(previousButton, previousParentPath, 0x0002u);
+                }
+                if (nextButton) {
+                    queueButtonSounds(nextButton, 1); // Idle to OverUp
+                    dispatch(nextButton, nextParentPath, 0x0001u);
+                }
+            } else if (pressedButtonTarget) {
+                if (previousButton == pressedButtonTarget &&
+                    nextButton != previousButton && previousIsPlaced)
+                    dispatch(previousButton, previousParentPath, 0x0010u);
+                else if (nextButton == pressedButtonTarget &&
+                         previousButton != nextButton)
+                    dispatch(nextButton, nextParentPath, 0x0020u);
+            }
+
+            // Track the event target separately from pointerButtonTarget: the
+            // latter is refreshed several times while a frame is being bound,
+            // but Ruffle dispatches one rollover transition after that frame's
+            // display list and scripts settle.
+            pointerButtonActionTarget = nextButton;
+            pointerButtonActionParentPath = nextParentPath;
+            pointerButtonActionInstanceKey = nextInstanceKey;
+            refreshButtonPointerTarget();
+            return true;
+        };
     // Drain worker-initiated label gotos before the clip execution list runs, just
     // as Ruffle's player drains queued actions at the start of `run_frame`. An
     // authored Stop then parks the playhead on the destination frame; an authored
@@ -924,6 +1050,9 @@ void AvmSession::advance(double seconds) {
                 dispatchAvm1TargetClipLoadEvents();
                 dispatchAvm1XmlLoadEvents();
             }
+            refreshButtonPointerTarget();
+            refreshPointerClipActionTarget();
+            refreshPointerButtonActionTarget();
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
             // of the stage's stop flag, so placed clips keep advancing (and
@@ -1056,6 +1185,12 @@ void AvmSession::advance(double seconds) {
             !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
         dispatchAvm1TargetClipLoadEvents();
         dispatchAvm1XmlLoadEvents();
+        refreshButtonPointerTarget();
+        if (refreshPointerClipActionTarget()) {
+            refreshBoundTimeline(tick, false, {}, false);
+            refreshButtonPointerTarget();
+        }
+        refreshPointerButtonActionTarget();
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though

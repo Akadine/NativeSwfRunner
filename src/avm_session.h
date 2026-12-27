@@ -156,6 +156,11 @@ class AvmSession {
     uint16_t pointerButtonTarget = 0;
     QString pointerButtonParentPath;
     QString pointerButtonInstanceKey;
+    uint16_t pointerButtonActionTarget = 0;
+    QString pointerButtonActionParentPath;
+    QString pointerButtonActionInstanceKey;
+    QVector<ClipActionSet> pointerClipActionTargets;
+    QString pointerClipActionKey;
     uint16_t pressedButtonTarget = 0;
     QString pressedButtonParentPath;
     // The ClipAction sets that answered the last press edge, kept in the hit

@@ -24,6 +24,25 @@
       "JPEXS FFDec cde1cc2"
     ]
   },
+  "buttonConditionDispatch": {
+    "scope": "DefineButton2 ButtonCondAction transitions, separate from AVM1 opcode payload schemas",
+    "conditions": [
+      { "mask": "0x0001", "transition": "IdleToOverUp", "event": "RollOver" },
+      { "mask": "0x0002", "transition": "OverUpToIdle", "event": "RollOut" },
+      { "mask": "0x0004", "transition": "OverUpToOverDown", "event": "Press" },
+      { "mask": "0x0008", "transition": "OverDownToOverUp", "event": "Release" },
+      { "mask": "0x0010", "transition": "OverDownToOutDown", "event": "DragOut" },
+      { "mask": "0x0020", "transition": "OutDownToOverDown", "event": "DragOver" },
+      { "mask": "0x0040", "transition": "OutDownToIdle", "event": "ReleaseOutside" }
+    ],
+    "frameHover": "After a player-frame timeline bind settles, compare the current Button2 hit target with the last target that received a button condition action and dispatch one transition for a changed target under the pointer. AVM1 button hit testing uses the current authored frame; the first-populated-root-frame fallback is AVM2-only.",
+    "fixture": "avm1-button2-late-hover-swf6-demo.swf",
+    "sources": [
+      "Adobe SWF v19, Button tracking and state transitions, pp. 196-197",
+      "../RuffleTrace/core/src/player.rs, Player::update_mouse_state",
+      "../RuffleTrace/core/src/display_object/avm1_button.rs, Avm1Button::event_dispatch"
+    ]
+  },
   "phaseSets": [
     {
       "id": "as1-swf1",
