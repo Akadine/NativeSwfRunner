@@ -112,10 +112,14 @@ AVM1 value records preserve exact f64 bits and narrow/wide string units and
 refer to object or MovieClip nodes by ID. A plain AVM1 script-object codec now
 round-trips insertion-ordered properties, attributes, interfaces, watchers, and
 cyclic object edges; native AVM1 wrappers are rejected until they have explicit
-codecs. AVM2/display/runtime codecs, `Player` integration, pending queues, and
-Ruffle worker save/load remain outstanding. This is a foundation, not a
-full-runtime snapshot; the goal remains open until those pieces and
-cross-process tests are complete.
+codecs. AVM2/display/runtime codecs, full `Player` integration, pending queues,
+and Ruffle worker save/load remain outstanding. `Player` now exposes scoped AVM1
+object-subgraph capture/restore methods backed by its arena: restore shells are
+kept in a traced temporary vector, and returned roots are stashed in the
+Player's `DynamicRootSet`. The test serializes the archive to JSON, reloads it,
+restores it, and captures it again. This is still not a full-runtime snapshot;
+the goal remains open until complete Player roots, the remaining runtime
+codecs, worker routing, and cross-process continuation tests are complete.
 
 ## Acceptance tests
 
