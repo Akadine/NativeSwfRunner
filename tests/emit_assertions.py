@@ -498,6 +498,12 @@ EXPECT = {
         ([['mousemove', 10, 10, False]], 0,
          [('=', 'avm1.clip._root.currentFrame', 2)]),
     ],
+    'avm1-button2-late-hover-swf6-demo.swf': [
+        (0, [('=', 'avm1.root.lateButtonHoverCount', 0)]),
+        ([['mousemove', 10, 10, False]], 0,
+         [('=', 'avm1.root.lateButtonHoverCount', 0)]),
+        (1, [('=', 'avm1.root.lateButtonHoverCount', 1)]),
+    ],
     'avm1-button-keypress-pointer-visual-demo.swf': [
         (0, [('no', 'avm1.root.keyCount', None)]),
         ([['key:LEFT', 0, 0, True], ['key:LEFT', 0, 0, True]], 0,

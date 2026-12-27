@@ -6127,6 +6127,19 @@ late_button_release_demo = (
     tag(26, bytes([0x82]) + u16(2) + u16(103) + late_button_host_records) + tag(1))
 (out/'input-late-button-arrival-swf6-demo.swf').write_bytes(
     swf(movie(late_button_release_demo, 2), version=6))
+
+# A Button2 arrives on frame 2 under a stationary pointer. Ruffle runs its
+# IdleToOverUp CondAction as the newly placed button enters the hover target.
+late_button_hover_init = late_button_counter_action('lateButtonHoverCount', 0) + bytes([0])
+late_button_hover_demo = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+    button2_tag(25, button2_state_record[:-1], [
+        (0x0001, late_button_bump('lateButtonHoverCount')),
+    ]) +
+    doAction(late_button_hover_init) + tag(1) +
+    tag(26, bytes([6]) + u16(1) + u16(25) + matrix(0, 0)) + tag(1))
+(out/'avm1-button2-late-hover-swf6-demo.swf').write_bytes(
+    swf(movie(late_button_hover_demo, 2), version=6))
 # One mouse edge answers a placement chain inside-out and keeps bubbling to the
 # ancestors: a MovieClip nested inside a MovieClip must feed the pointer-most
 # clip first and its ancestor on the same chain exactly once each, so no object
