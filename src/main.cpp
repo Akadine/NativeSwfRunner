@@ -60,7 +60,7 @@ class Window : public QMainWindow {
     QPlainTextEdit *log = new QPlainTextEdit;
     QTimer timer;
     QElapsedTimer clock;
-    QAction *play = nullptr, *save = nullptr, *restart = nullptr,
+    QAction *play = nullptr, *stepForward = nullptr, *save = nullptr, *restart = nullptr,
             *closeFile = nullptr, *preview = nullptr, *fullScreen = nullptr;
     QMenu *scaleModeMenu = nullptr, *qualityMenu = nullptr;
     QActionGroup *scaleModeGroup = nullptr, *qualityGroup = nullptr;
@@ -363,6 +363,19 @@ class Window : public QMainWindow {
             }
             refresh();
         });
+        stepForward = emulation->addAction("Step forward");
+        stepForward->setShortcut(QKeySequence("Ctrl+F"));
+        stepForward->setStatusTip("Advance exactly one movie frame while paused");
+        connect(stepForward, &QAction::triggered, this, [this] {
+            if (!session.movie || runnerState != RunnerState::Paused)
+                return;
+            if (previewing) {
+                session.advanceFrames(1);
+                refresh();
+            } else if (session.playable) {
+                worker.stepFrame();
+            }
+        });
         restart = emulation->addAction("Reload game");
         restart->setShortcut(QKeySequence("Ctrl+R"));
         restart->setToolTip("Reload the current SWF in this runner window");
@@ -492,7 +505,8 @@ class Window : public QMainWindow {
                 "1. File → Open SWF, or drop a local SWF onto the window.\n2. Reload game "
                 "reopens the current movie in this runner window. Each load "
                 "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
-                "movies play automatically. Ctrl+P pauses; F11 toggles full screen while a game is "
+                "movies play automatically. Ctrl+P pauses; Ctrl+F steps one frame while paused; "
+                "F11 toggles full screen while a game is "
                 "loaded.\n4. View "
                 "toggles the playback toolbar and debug panels. Options → Auto-pause on focus loss "
                 "can be disabled to keep playing while the window is not focused; Options → Render "
@@ -523,6 +537,7 @@ class Window : public QMainWindow {
         toolbar->addAction(open);
         toolbar->addSeparator();
         toolbar->addAction(play);
+        toolbar->addAction(stepForward);
         toolbar->addAction(restart);
         toolbar->hide();
         view->addAction(toolbar->toggleViewAction());
@@ -1266,6 +1281,8 @@ class Window : public QMainWindow {
         updateViewSettings();
         bool running = loaded && (session.playable || previewing);
         play->setEnabled(running);
+        stepForward->setEnabled(loaded && runnerState == RunnerState::Paused &&
+                                (previewing || worker.running()));
         save->setEnabled(loaded && session.paused && !previewing);
         restart->setEnabled(loaded);
         closeFile->setEnabled(loaded);

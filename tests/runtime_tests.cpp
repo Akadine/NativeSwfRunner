@@ -361,6 +361,55 @@ int main(int argc, char **argv) {
                   "Paused GUI state dispatched worker frames or failed to resume playback");
         }
         {
+            nsr::WorkerClient worker;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            int deliveredFrames = 0;
+            int advancedReplies = 0;
+            quint64 initialTick = 0;
+            quint64 steppedTick = 0;
+            bool rejectedWhileRunning = false;
+            bool stepAccepted = false;
+            bool extraFrameWhilePaused = false;
+            const auto workerExecutable =
+                QDir(QCoreApplication::applicationDirPath()).filePath("native-swf-runner");
+            const auto cadenceFixture =
+                QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
+            worker.start(
+                workerExecutable, cadenceFixture,
+                [&](const QImage &frame, uint64_t tick, uint16_t) {
+                    if (frame.isNull())
+                        return;
+                    ++deliveredFrames;
+                    if (deliveredFrames == 1) {
+                        initialTick = tick;
+                        rejectedWhileRunning = !worker.stepFrame();
+                        worker.setPlaybackEnabled(false);
+                        stepAccepted = worker.stepFrame();
+                    } else if (deliveredFrames == 2) {
+                        steppedTick = tick;
+                        QTimer::singleShot(100, &loop, &QEventLoop::quit);
+                    } else {
+                        extraFrameWhilePaused = true;
+                        loop.quit();
+                    }
+                },
+                [&](const QString &status) {
+                    if (status.startsWith("advanced:"))
+                        ++advancedReplies;
+                });
+            timeout.start(3000);
+            loop.exec();
+            timeout.stop();
+            worker.stop();
+            check(deliveredFrames == 2 && advancedReplies == 1 && rejectedWhileRunning &&
+                      stepAccepted &&
+                      steppedTick == initialTick + 1 && !extraFrameWhilePaused,
+                  "Paused single-frame step did not advance and render exactly one movie frame");
+        }
+        {
             QImage source(2, 1, QImage::Format_ARGB32);
             source.setPixel(0, 0, 0xffff0000);
             source.setPixel(1, 0, 0xff00ff00);

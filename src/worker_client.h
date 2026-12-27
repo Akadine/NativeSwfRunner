@@ -122,6 +122,8 @@ class WorkerClient {
     void setPlaybackEnabled(bool enabled);
     void advance(double seconds, double speed, double frameRate);
     void requestRender();
+    /** Advance exactly one movie frame and present it while GUI playback is paused. */
+    bool stepFrame();
     bool dispatchIfIdle();
     void stop();
     void restart();

@@ -329,6 +329,18 @@ void WorkerClient::requestRender() {
         renderRequested = true;
 }
 
+bool WorkerClient::stepFrame() {
+    if (!running() || playbackEnabled)
+        return false;
+    traceProtocol(QStringLiteral("send single-frame step"));
+    // Keep the worker protocol identical to the probe route: `frame=1` followed
+    // by a separate render request. This is deliberately available only while
+    // normal wall-clock playback is gated off.
+    send({{"command", "frame"}});
+    send({{"command", "render"}});
+    return true;
+}
+
 bool WorkerClient::dispatchIfIdle() {
     if (!running() || !playbackEnabled)
         return false;
