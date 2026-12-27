@@ -215,3 +215,33 @@ Use code with caution.
 
 • Deterministic Cache Key: (SessionTypeID, GuestBaseAddress, GuestCodeHash64, LowererConfigFlags).
 • Page-Level Write Protection: Each 4 KB guest memory page tracks a has_cached_code bit. When a guest ST8/ST16/ST32/ST64 hits a page with has_cached_code == 1, the core invalidates cached blocks overlapping that page—handling self-modifying 6502/68k code and dynamically loaded SWF clips without runtime overhead on normal RAM writes.
+
+7. Combining a CPU Family
+
+the CPU core lowerer (6502 / 65C02 / 65816) can be shared across the entire family, while each system_session acts as the thin motherboard wrapper providing the BIOS/boot ROM, memory map, and MMIO peripherals.
+Even when a system uses a BIOS ROM (like the Apple II, Commodore 64, Atari 800, or Famicom Disk System) versus booting directly from a cartridge ROM (like the standard NES or Atari 2600), the CPU itself does not know what hardware is attached—it only reads/writes addresses on a 16-bit (or 24-bit) bus and reacts to /IRQ, /NMI, and /RESET lines.
+
+7.1. What Is 100% Shared (The 6502 CPU Core Lowerer)
+
+Your 6502 lowerer to Core IR handles everything inside the chip boundary:
+• Registers & Flags: A, X, Y, S, PC, and P (NV-BDIZC), plus 16-bit A/X/Y, Direct Page (D), and Bank registers (DBR/PBR) when configured in 65816 mode (SNES / Apple IIGS).
+• Instruction Decoding & Lowering: All standard opcodes, addressing modes, page-crossing cycle penalties, and hardware interrupt vector fetches ($FFFA NMI, $FFFC RESET, $FFFE IRQ/BRK).
+• Variant Feature Flags (Compile/Load-Time Config): A tiny CPU profile struct flips the exact silicon differences without duplicating the lowerer:
+	• has_decimal_mode: true on MOS 6502 / WDC 65C02 / 65816 (Apple II, C64, Atari), false on Ricoh 2A03 (NES) where the D flag exists in P but ADC/SBC ignore BCD.
+	• isa_tier: NMOS_6502 (plus optional undocumented opcodes for NES/C64), CMOS_65C02 (Apple IIe enhanced / Atari Lynx), or WDC_65816 (SNES / Apple IIGS).
+
+7.2. What Each system_session Owns (Beyond Just the BIOS ROM)
+
+A BIOS ROM (like Apple II's Monitor ROM or C64's KERNAL) is simply code stored at fixed memory addresses—it still talks to physical chips by reading and writing specific memory-mapped I/O (MMIO) addresses. So each system_session wires up three things around the shared 6502 lowerer:
+
+Component               |       Shared 6502 Core                        |       nes_session                                             |       c64_session                             |       apple2_session                          |       snes_session (65816)
+CPU Lowerer             |Shared                                         |NMOS_6502 (decimal=false)                                      |NMOS_6502 (6510)                               |NMOS_6502 / 65C02                              |WDC_65816
+BIOS / Boot ROM         |None                                           |None (cartridge vectors at $FFFA–$FFFF; optional FDS BIOS)     |Basic + KERNAL + Char ROM                      |System Monitor + Applesoft ROM                 |None (cartridge vectors; optional Super Game Boy / Satellaview)
+Memory Map & Banking    |Calls bus_read(addr) / bus_write(addr, val)    |2KB RAM + Cartridge Mappers (MMC1, MMC3, etc.)                 |64KB RAM + $0000/$0001 PLA bank register       |48KB–128KB RAM + Language Card / Soft-switches |24-bit LoROM / HiROM + 128KB WRAM
+MMIO & Co-Processors    |Receives /NMI, /IRQ, RDY stalls                |PPU ($2000–$2007), APU ($4000–$4017)                           |VIC-II($D000), SID($D400), CIA1/2($DC00/$DD00) |Soft-switches ($C000–$C0FF), Disk II controller|PPU ($2100), CPU/DMA ($4200), SPC700 audio
+Master Clock / Sync     |Executes lowered IR blocks for N cycles        |3 PPU dots per 1 CPU cycle                                     |VIC-II badlines (RDY cycle stealing)           |Fixed 1.023 MHz video scanner                  |Variable speed (2.68 / 3.58 MHz) + HDMA
+
+7.3. Why This Fits Your Precompiled Artifact & Cache Design
+
+• ROM Code (BIOS + Game ROM) Compiles Once: Because BIOS ROMs and game ROMs are immutable, your lowerer translates their 6502 code into Core IR / native blocks once at load time—tagging each cached block with the CPU profile (decimal=false, NMOS_6502, etc.) and bank/address key.
+• Self-Modifying RAM Code Uses Your Page-Invalidation Hook: Systems with a BIOS (like Apple II or C64) almost always load programs into RAM and frequently use self-modifying code; your existing page-level code cache invalidation handles RAM writes automatically while keeping BIOS ROM blocks permanently cached.
