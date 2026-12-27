@@ -7979,6 +7979,14 @@ int main(int argc, char **argv) {
         check(s.playable && freshNestedOrderRoot && *freshNestedOrderRoot &&
                   nsr::avmNumber((*freshNestedOrderRoot)->get("order")) == 12.,
               "A new nested clip's frame-1 entry ran after an older sibling's frame entry");
+        s.open(dir + "/avm1-nested-player-sibling-pass-order-demo.swf");
+        s.advance(1. / s.movie->swf.fps);
+        const auto nestedPlayerOrderValue = s.avm1GlobalProperty("_root");
+        const auto nestedPlayerOrderRoot =
+            std::get_if<nsr::AvmObjectPtr>(&nestedPlayerOrderValue);
+        check(s.playable && nestedPlayerOrderRoot && *nestedPlayerOrderRoot &&
+                  nsr::avmNumber((*nestedPlayerOrderRoot)->get("order")) == 132.,
+              "The late nested frame entry did not preserve Ruffle's order around the parent action and sibling");
         s.open(dir + "/avm1-first-div-entry-order-demo.swf");
         s.advance(1. / s.movie->swf.fps);
         const auto firstDivOrderValue = s.avm1GlobalProperty("_root");
@@ -7987,6 +7995,16 @@ int main(int argc, char **argv) {
         check(s.playable && firstDivOrderRoot && *firstDivOrderRoot &&
                   nsr::avmNumber((*firstDivOrderRoot)->get("order")) == 412356.,
               "A nested goto did not preserve placement-path order around its destination");
+        s.open(dir + "/avm1-goto-preassigned-nested-sibling-order-demo.swf");
+        s.advance(8. / s.movie->swf.fps);
+        s.advance(1. / s.movie->swf.fps);
+        const auto gotoPreassignedNestedOrderValue = s.avm1GlobalProperty("_root");
+        const auto gotoPreassignedNestedOrderRoot =
+            std::get_if<nsr::AvmObjectPtr>(&gotoPreassignedNestedOrderValue);
+        check(s.playable && gotoPreassignedNestedOrderRoot &&
+                  *gotoPreassignedNestedOrderRoot &&
+                  nsr::avmNumber((*gotoPreassignedNestedOrderRoot)->get("order")) == 12.,
+              "A nested child kept its pre-bind sequence instead of joining after its direct sibling's Goto bind");
         s.speed = rootActionOrderSpeed;
         // The next-frame seek variant of the seeked-placement entry rung (cf23): the container's
         // frame-3 seek re-enters `m`'s placing frame and the placement pass re-places the REMOVED

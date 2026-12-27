@@ -3,6 +3,36 @@
 See [`RULED_OUT.md`](RULED_OUT.md) for measured approaches that were reverted
 or not retained.
 
+## 2026-12-27: alphabase56 Goto-bound first-div ordering
+
+The room-09 hover duel had equal action counts (4,554 raw / 4,400 normalized)
+but `first_div=16`: NSR dispatched `neso`, then `instance603`, then the nested
+player's `degrad`; Ruffle dispatched `degrad` before those siblings. Queue
+logging showed that `degrad` was freshly bound during a timeline-authored Goto
+with `__avm1ClipExecutionSequencePreassigned` set. Its earlier sequence was
+older than the direct siblings even though the Goto bind attached it after
+them. A fresh preassigned child now receives its live-list sequence at that
+bind point only for a host timeline-Goto bind (`avm1GotoBindEntryQueue`); loaded
+levels keep their existing queue behavior. Regular player-pass reassignment
+was tested separately, measured neutral on the title route, and reverted;
+broad queue promotion remains unchanged.
+
+`avm1-goto-preassigned-nested-sibling-order-demo.swf` pins the Goto-bind case:
+before the fix NSR produced `order=21` while Ruffle produced 12; after the fix
+both produce 12. `runtime_tests.cpp` checks the same scalar. A separate
+host-only regular player-pass tie-break uses authored placement-vs-DoAction
+order (`avm1-nested-player-sibling-pass-order-demo.swf`, `order=132`); loaded
+levels retain the previous comparator.
+The real room-09 hover now matches all 4,400 normalized records
+(`duel-door-hover-goto-resequence.probe.txt`, `first_div=None`).
+
+Validation: Debug runtime-tests pass 2,808 assertions, CTest passes 4/4 (audio
+excluded in the container), and the full fixture sweep passes 166 fixtures × 2
+engines with zero failures. The Release `native-swf-runner` and `runtime-tests`
+targets were rebuilt in `build/` with diagnostics/scalars and timing off; no
+Release fixture suite was run. A scalar-dependent Release runtime check is not
+used as a gate in that configuration.
+
 ## 2026-12-26: alphabase56 Button2 rollover at frame entry
 
 The east-room trace's `first_div` was a DefineButton2 rollover action, not an

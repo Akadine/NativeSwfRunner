@@ -377,8 +377,8 @@ void AvmSession::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         AvmObjectPtr clip;
         uint32_t frameIndex = 0;
         /// The instantiation sequence of the clip whose tag scan queued this
-        /// entry. A child placed in the same frame uses its parent's sequence so
-        /// it follows the parent's entry but still precedes older clips.
+        /// entry. A newly placed child can share its placing parent's slot; the
+        /// authored tag order resolves that tie against the parent's DoAction.
         uint64_t sequence = 0;
         uint64_t order = 0;
         bool childEntry = false;
@@ -1649,12 +1649,16 @@ void AvmSession::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         child->get("__avm1ClipExecutionSequencePreassigned"));
                     freshPlayheadOnThisRefresh = !wasPlaced || playheadStartsNow;
                     // A timeline cache may create a future child before its PlaceObject
-                    // is reached. It joins the AVM1 execution list only when its playhead
-                    // starts at the authored placement, so take its player-wide position
-                    // at that point rather than when the cache first allocates it.
+                    // is reached. It joins the AVM1 execution list when its authored
+                    // placement starts; a timeline-driven Goto bind can replace a cached
+                    // sequence when the actual bind order establishes a later slot.
                     if (localTick >= placement.birth && (!wasPlaced || playheadStartsNow)) {
-                        if (!avmTruthy(child->get(
-                                "__avm1ClipExecutionSequencePreassigned")))
+                        // A timeline-driven Goto bind may attach a preassigned nested
+                        // child after its direct siblings were already bound. Give that
+                        // fresh host child the list position it receives at this bind
+                        // point; loaded-level queue ordering stays on its existing path.
+                        if (!hadPreassignedClipSequence ||
+                            (avm1GotoBindEntryQueue && !wasPlaced && !levelSession))
                             child->set("__avm1ClipExecutionSequence",
                                        double(nextAvm1ClipExecutionSequence()));
                         child->remove(QStringLiteral(
@@ -2908,12 +2912,60 @@ void AvmSession::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(rootFrameIndex);
     if (collectRegularFrameEntries) {
         if (!regularFrameEntries.isEmpty()) {
+            // A nested child's frame-1 entry borrows its parent's execution slot,
+            // but Ruffle still honors their authored tag order: a placement before
+            // the parent's DoAction runs first, and a later placement runs after it.
+            const auto childEntryBeforeParentTag = [this](
+                const RegularFrameEntry &childEntry,
+                const RegularFrameEntry &parentEntry) -> std::optional<bool> {
+                if (!childEntry.childEntry || childEntry.childEntry == parentEntry.childEntry ||
+                    !childEntry.clip || !parentEntry.clip)
+                    return std::nullopt;
+                const auto parentValue = childEntry.clip->get(QStringLiteral("parent"));
+                const auto childParent = std::get_if<AvmObjectPtr>(&parentValue);
+                if (!childParent || *childParent != parentEntry.clip)
+                    return std::nullopt;
+                const auto childTagOrder = uint64_t(std::max(
+                    0., avmNumber(childEntry.clip->get(
+                            QStringLiteral("__timelinePlacementTagOrder")))));
+                if (!childTagOrder)
+                    return std::nullopt;
+                const auto ownerId = uint16_t(std::clamp(
+                    avmNumber(parentEntry.clip->get(QStringLiteral("characterId"))),
+                    0., 65535.));
+                const Timeline *timeline = ownerId == 0 ? &movie->timeline : nullptr;
+                if (ownerId != 0) {
+                    const auto sprite = movie->sprites.constFind(ownerId);
+                    if (sprite != movie->sprites.cend())
+                        timeline = &*sprite;
+                }
+                if (!timeline)
+                    return std::nullopt;
+                const auto frameScriptOrders =
+                    timeline->frameScriptTagOrders.value(parentEntry.frameIndex);
+                if (frameScriptOrders.isEmpty())
+                    return std::nullopt;
+                return childTagOrder < frameScriptOrders.front();
+            };
+            const bool useAuthoredHostEntryOrder = !levelSession;
             std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
-                             [](const RegularFrameEntry &a, const RegularFrameEntry &b) {
+                             [&childEntryBeforeParentTag,
+                              useAuthoredHostEntryOrder](const RegularFrameEntry &a,
+                                                         const RegularFrameEntry &b) {
                                  if (a.sequence != b.sequence)
                                      return a.sequence > b.sequence;
-                                 if (a.childEntry != b.childEntry)
+                                 if (a.childEntry != b.childEntry) {
+                                     if (useAuthoredHostEntryOrder) {
+                                         if (a.childEntry) {
+                                             if (const auto before = childEntryBeforeParentTag(a, b))
+                                                 return *before;
+                                         } else if (b.childEntry) {
+                                             if (const auto before = childEntryBeforeParentTag(b, a))
+                                                 return !*before;
+                                         }
+                                     }
                                      return !a.childEntry;
+                                 }
                                  return a.order < b.order;
                              });
             for (const auto &entry : regularFrameEntries) {

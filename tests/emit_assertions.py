@@ -596,8 +596,15 @@ EXPECT = {
     'avm1-root-fresh-nested-entry-order-demo.swf': [
         (2, [('=', 'avm1.root.order', 12.0)]),
     ],
+    'avm1-nested-player-sibling-pass-order-demo.swf': [
+        (1, [('=', 'avm1.root.order', 132.0)]),
+    ],
     'avm1-first-div-entry-order-demo.swf': [
         (1, [('=', 'avm1.root.order', 412356.0)]),
+    ],
+    'avm1-goto-preassigned-nested-sibling-order-demo.swf': [
+        (8, []),
+        (1, [('=', 'avm1.root.order', 12.0)]),
     ],
     'avm1-clip-goto-player-pass-order-demo.swf': [
         (1, [('=', 'avm1.root.order', 21.0)]),

@@ -5011,6 +5011,35 @@ goto_nested_order_movie = (
     tag(1))
 (out/'avm1-root-fresh-nested-entry-order-demo.swf').write_bytes(
     swf(movie(goto_nested_order_movie, frames=3)))
+# The player places a leaf before its own DoAction, which Ruffle queues after
+# the leaf's frame-1 entry; the direct sibling's later frame-1 entry runs last.
+nested_player_order_leaf = tag(
+    39, u16(560) + u16(1) +
+    doAction(append_root_order_digit(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+nested_player_order_player = tag(
+    39, u16(561) + u16(2) +
+    tag(1) +
+    tag(26, bytes([38]) + u16(1) + u16(560) + matrix(0, 0) + b'degrad\0') +
+    doAction(append_root_order_digit(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+nested_player_order_sibling = tag(
+    39, u16(562) + u16(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+nested_player_order_parent = tag(
+    39, u16(563) + u16(2) +
+    tag(26, bytes([38]) + u16(1) + u16(561) + matrix(0, 0) + b'player\0') +
+    tag(1) +
+    tag(26, bytes([38]) + u16(2) + u16(562) + matrix(0, 0) + b'neso\0') +
+    tag(1) + tag(0))
+nested_player_order_root = (
+    order_shapes + nested_player_order_leaf + nested_player_order_player +
+    nested_player_order_sibling + nested_player_order_parent +
+    doAction(avm1_long_action(0x8b, b'/\0') +
+             avm1_push_string('order') + avm1_push_s32(0) + bytes([0x1d]) +
+             avm1_long_action(0x8b, b'\0')) +
+    tag(26, bytes([38]) + u16(1) + u16(563) + matrix(0, 0) + b'container\0') +
+    tag(1) + tag(1))
+(out/'avm1-nested-player-sibling-pass-order-demo.swf').write_bytes(
+    swf(movie(nested_player_order_root, frames=2), version=4))
 # The first_div queue shape: a root goto enters x0y0's frame 10, whose action
 # seeks a fresh nested move child while rotat/move/neso frame-1 entries are
 # pending. Ruffle drains those placements in depth-first order and leaves the
@@ -5064,6 +5093,57 @@ first_div_entry_root = (
     doAction(first_div_entry_root_action) + tag(1))
 (out/'avm1-first-div-entry-order-demo.swf').write_bytes(
     swf(movie(first_div_entry_root, frames=1), version=4))
+# The outer sprite places rotat early; its stopped move keeps the deep frame-2
+# subtree cached while neso arrives. A timeline Goto then binds that preassigned
+# subtree after neso, so the new child must take its bind-time live-list slot.
+goto_preassigned_leaf = tag(
+    39, u16(62000) + u16(2) +
+    tag(1) +
+    doAction(append_root_order_digit(1) + bytes([0x07, 0])) +
+    tag(1) + tag(0))
+goto_preassigned_marche = tag(
+    39, u16(62001) + u16(1) +
+    tag(26, bytes([38]) + u16(1) + u16(62000) + matrix(0, 0) + b'degrad\0') +
+    tag(1) + tag(0))
+goto_preassigned_perso = tag(
+    39, u16(62002) + u16(1) +
+    tag(26, bytes([38]) + u16(1) + u16(62001) + matrix(0, 0) + b'marche\0') +
+    tag(1) + tag(0))
+goto_preassigned_move = tag(
+    39, u16(62003) + u16(2) +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    tag(43, b'two\0') +
+    tag(26, bytes([38]) + u16(1) + u16(62002) + matrix(0, 0) + b'perso\0') +
+    doAction(bytes([0x07, 0])) +
+    tag(1) + tag(0))
+goto_preassigned_rotat = tag(
+    39, u16(62004) + u16(1) +
+    tag(26, bytes([38]) + u16(1) + u16(62003) + matrix(0, 0) + b'move\0') +
+    tag(1) + tag(0))
+goto_preassigned_neso = tag(
+    39, u16(62005) + u16(2) +
+    tag(1) +
+    doAction(append_root_order_digit(2) + bytes([0x07, 0])) +
+    tag(1) + tag(0))
+goto_preassigned_parent = tag(
+    39, u16(62006) + u16(9) +
+    tag(26, bytes([38]) + u16(1) + u16(62004) + matrix(0, 0) + b'rotat\0') +
+    tag(1) + tag(1) * 7 +
+    tag(26, bytes([38]) + u16(18) + u16(62005) + matrix(0, 0) + b'neso\0') +
+    doAction(avm1_long_action(0x8b, b'rotat/move\0') +
+             avm1_long_action(0x8c, b'two\0') +
+             avm1_long_action(0x8b, b'\0') + bytes([0x07, 0])) +
+    tag(1) + tag(0))
+goto_preassigned_nested_root = (
+    order_shapes + goto_preassigned_leaf + goto_preassigned_marche +
+    goto_preassigned_perso + goto_preassigned_move + goto_preassigned_rotat +
+    goto_preassigned_neso + goto_preassigned_parent +
+    tag(26, bytes([38]) + u16(1) + u16(62006) + matrix(0, 0) + b'container\0') +
+    doAction(avm1_long_action(0x8b, b'/\0') +
+             avm1_push_string('order') + avm1_push_s32(0) + bytes([0x1d])) +
+    tag(1))
+(out/'avm1-goto-preassigned-nested-sibling-order-demo.swf').write_bytes(
+    swf(movie(goto_preassigned_nested_root, frames=1), version=4))
 # A script-authored GotoFrame can re-enter a clip while the global player pass
 # still has sibling frame actions pending. The destination entry must retain
 # the clip's execution-list sequence and run before an older sibling's Stop.
