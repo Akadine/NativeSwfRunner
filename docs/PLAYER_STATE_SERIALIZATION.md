@@ -103,12 +103,13 @@ restores the native state paused, primes rendering, and resumes. Runtime tests
 cover continuation after save and the restored worker's first frame.
 
 Ruffle's core currently provides a versioned deterministic scalar header, a
-stable NodeId interner for strong/weak GC pointers, and a validated archive
-builder that records roots, typed payload placeholders, and separate edges in
-cycle-safe order. It does not yet serialize or restore the typed AVM/display
-graph or pending queues, and the Ruffle worker still rejects `saveState`. This
-is a foundation, not a full-runtime snapshot; the goal remains open until those
-pieces and cross-process tests are complete.
+stable NodeId interner for strong/weak GC pointers, a validated cycle-safe
+archive builder, and a generic two-pass restore path. Tests use a typed codec to
+restore a cyclic graph, with temporary shells held in a rooted vector. Concrete
+AVM/display/runtime codecs, `Player` integration, pending queues, and Ruffle
+worker save/load remain outstanding. This is a foundation, not a full-runtime
+snapshot; the goal remains open until those pieces and cross-process tests are
+complete.
 
 ## Acceptance tests
 
