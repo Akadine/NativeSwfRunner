@@ -28,6 +28,8 @@ import os
 import pathlib
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from sound_cues import SoundCues
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -125,23 +127,27 @@ def truthy(value):
 def run_engine(kind, fixture, stages):
     """Advance one engine through the stages; return the debug-state per stage."""
     game = FIXTURE_DIR / fixture
+    worker_json = None
     if kind == 'nsr':
         argv = [str(NSR_WORKER), '--worker', str(game)]
         # Match the headless reference's point coverage. Scripts can still
         # change stage quality and read back the requested sampling level.
         env = dict(os.environ, QT_QPA_PLATFORM='offscreen', NSR_DISABLE_ANTIALIASING='1')
     else:
-        worker_json = ROOT / 'debug-tmp/json/worker.json'
+        worker_template = ROOT / 'debug-tmp/json/worker.json'
         # The probe harness owns this config file, so it can be missing on a clean tree; a
         # missing file must not fail every fixture, only the keys the worker needs.
-        worker_json.parent.mkdir(parents=True, exist_ok=True)
+        worker_template.parent.mkdir(parents=True, exist_ok=True)
         try:
-            config = json.loads(worker_json.read_text())
+            config = json.loads(worker_template.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
             config = {}
         config['swf'] = str(game.relative_to(ROOT))
+        worker_json = worker_template.parent / 'fixture-tests' / (
+            '%d-%d.json' % (os.getpid(), threading.get_ident()))
+        worker_json.parent.mkdir(parents=True, exist_ok=True)
         worker_json.write_text(json.dumps(config))
-        argv = [str(REFERENCE_WORKER), str(ROOT), str((ROOT / "debug-tmp/json/worker.json").resolve())]
+        argv = [str(REFERENCE_WORKER), str(ROOT), str(worker_json.resolve())]
         env = dict(os.environ)
     capture_sounds = any(key == 'sound.requests' for stage in stages
                          for _, key, _ in stage['checks'])
@@ -238,6 +244,8 @@ def run_engine(kind, fixture, stages):
     send({'command': 'quit'})
     read_json()
     proc.wait(timeout=10)
+    if worker_json is not None:
+        worker_json.unlink(missing_ok=True)
     return states
 
 def check_state(state, checks, tol):
@@ -327,6 +335,7 @@ Options:
   --maxVersion N    Include SWFs with a current header version at most N
   --onlyVersion N   Include the source fixture group N (--only-ver alias)
   --compare-engines Compare engines on fixture scalar keys, ignoring source-version pins
+  --jobs N          Run up to N fixtures concurrently (default: 1)
   -h, --help        Show this help and exit
 ''')
         return 0
@@ -336,6 +345,7 @@ Options:
     maxVersion = None
     onlyVersion = None
     compareEngines = False
+    jobs = 1
     for index, value in enumerate(args):
         if value == '--runner':
             runner = args[index + 1]
@@ -351,9 +361,13 @@ Options:
             FIXTURE_DIR = pathlib.Path(args[index + 1]).resolve()
         elif value == '--compare-engines':
             compareEngines = True
+        elif value == '--jobs':
+            jobs = int(args[index + 1])
     engines = {'nsr': ['nsr'], 'ruffle': ['ruffle'], 'both': ['nsr', 'ruffle']}[runner]
     if compareEngines and engines != ['nsr', 'ruffle']:
         raise SystemExit('--compare-engines requires --runner both')
+    if jobs < 1:
+        raise SystemExit('--jobs must be at least 1')
     table = load_assertions()
 
     def swfVersion(fixture):
@@ -384,31 +398,46 @@ Options:
     negative = load_negative_fixture_names() if onlyVersion is not None else set()
     skipped_negative = [fixture for fixture in fixtures if fixture in negative]
     fixtures = [fixture for fixture in fixtures if fixture not in negative]
-    total_fail = 0
-    for fixture in fixtures:
+    def run_fixture(fixture):
         stages = table.get(fixture, [])
         engine_states = {}
+        messages = []
+        failures = 0
         for kind in engines:
             try:
                 states = run_engine(kind, fixture, stages)
             except Exception as error:  # worker died: report, keep sweeping
-                print('%s [%s] CRASH: %s' % (fixture, kind, error))
-                total_fail += 1
+                messages.append('%s [%s] CRASH: %s' % (fixture, kind, error))
+                failures += 1
                 continue
             engine_states[kind] = states
             if compareEngines:
                 continue
             for stage, state in zip(stages, states):
                 for fail in check_state(state, stage['checks'], tol):
-                    print('%s [%s] %s' % (fixture, kind, fail))
-                    total_fail += 1
+                    messages.append('%s [%s] %s' % (fixture, kind, fail))
+                    failures += 1
         if compareEngines and len(engine_states) == 2:
             for stage_index, stage in enumerate(stages):
                 left = engine_states['nsr'][stage_index]
                 right = engine_states['ruffle'][stage_index]
                 for fail in compare_states(left, right, stage['checks'], tol):
-                    print('%s [duel] %s' % (fixture, fail))
-                    total_fail += 1
+                    messages.append('%s [duel] %s' % (fixture, fail))
+                    failures += 1
+        return messages, failures
+
+    if jobs == 1:
+        results = map(run_fixture, fixtures)
+    else:
+        pool = ThreadPoolExecutor(max_workers=jobs)
+        results = pool.map(run_fixture, fixtures)
+    total_fail = 0
+    for messages, failures in results:
+        for message in messages:
+            print(message)
+        total_fail += failures
+    if jobs != 1:
+        pool.shutdown(wait=True)
     print('fixture_tests: %d fixtures x %d engines, %d failures' %
           (len(fixtures), len(engines), total_fail))
     if skipped_negative:

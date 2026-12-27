@@ -1,7 +1,7 @@
 # Fixture workflow
 
-All fixture SWFs and assertion JSON are generated locally. Do not edit generated files directly
-or add them to Git.
+Fixture SWFs and assertion JSON are generated locally. Do not edit those generated files directly
+or add them to Git. The tracked `fixture_version.txt` is the source-group index for root SWFs.
 
 ## Generate fixtures and assertions
 
