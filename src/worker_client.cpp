@@ -183,6 +183,8 @@ WorkerClient::WorkerClient() {
                                       .arg(object["quality"].toString()));
                 if (statusHandler)
                     statusHandler(type);
+                if (inputAcceptedHandler)
+                    inputAcceptedHandler(object);
             } else if (type == "stream-stop" && statusHandler) {
                 statusHandler(QStringLiteral("stream-stop:%1").arg(object["asset"].toInt()));
             } else if (statusHandler && type != "ready")
@@ -233,15 +235,23 @@ void WorkerClient::drainStandardError() {
 
 void WorkerClient::start(const QString &workerExecutable, const QString &swfPath,
                          FrameHandler frame, StatusHandler status, SoundHandler sound,
-                         bool compileNative, double scaleFactor) {
+                         bool compileNative, double scaleFactor,
+                         std::optional<QString> stateFile,
+                         std::optional<QString> stateDirectory,
+                         std::optional<QString> inputRecordPath,
+                         InputAcceptedHandler inputAccepted) {
     stop();
     frameHandler = std::move(frame);
     statusHandler = std::move(status);
     soundHandler = std::move(sound);
+    inputAcceptedHandler = std::move(inputAccepted);
     this->workerExecutable = workerExecutable;
     this->swfPath = swfPath;
     this->compileNative = compileNative;
     this->scaleFactor = scaleFactor;
+    stateFileOverride = std::move(stateFile);
+    stateDirectoryOverride = std::move(stateDirectory);
+    inputRecordPathOverride = std::move(inputRecordPath);
     exitedUnexpectedly = false;
     pending.clear();
     pendingStandardError.clear();
@@ -264,6 +274,10 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
     pendingTickFrameRate = 12.;
     renderAfterSimulationStep = false;
     QStringList arguments{"--worker", swfPath};
+    if (stateFileOverride && !stateFileOverride->isEmpty())
+        arguments << "--stateFile" << *stateFileOverride;
+    if (stateDirectoryOverride && !stateDirectoryOverride->isEmpty())
+        arguments << "--stateDir" << *stateDirectoryOverride;
     if (!compileNative)
         arguments.push_back("-nocompile");
     auto processEnvironment = QProcessEnvironment::systemEnvironment();
@@ -274,6 +288,13 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
         !processEnvironment.contains(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR")))
         processEnvironment.insert(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR"),
                                   QString::number(scaleFactor, 'g', 12));
+    if (inputRecordPathOverride) {
+        if (inputRecordPathOverride->isEmpty())
+            processEnvironment.remove(QStringLiteral("NSR_RECORD_INPUT"));
+        else
+            processEnvironment.insert(QStringLiteral("NSR_RECORD_INPUT"),
+                                      *inputRecordPathOverride);
+    }
     process.setProcessEnvironment(processEnvironment);
     if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
         NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING"))
@@ -291,8 +312,11 @@ void WorkerClient::restart() {
     auto frame = frameHandler;
     auto status = statusHandler;
     auto sound = soundHandler;
+    auto inputAccepted = inputAcceptedHandler;
     start(workerExecutable, swfPath, std::move(frame), std::move(status), std::move(sound),
-          compileNative, scaleFactor);
+          compileNative, scaleFactor, stateFileOverride, stateDirectoryOverride,
+          inputRecordPathOverride,
+          std::move(inputAccepted));
 }
 
 void WorkerClient::send(const QJsonObject &command) {
@@ -300,6 +324,11 @@ void WorkerClient::send(const QJsonObject &command) {
         return;
     process.write(QJsonDocument(command).toJson(QJsonDocument::Compact));
     process.write("\n");
+}
+
+void WorkerClient::setInputRecordingPath(const QString &path) {
+    inputRecordPathOverride = path;
+    send({{"command", "input-record"}, {"path", path}});
 }
 
 void WorkerClient::setPlaybackEnabled(bool enabled) {
@@ -392,6 +421,7 @@ void WorkerClient::stop() {
     frameHandler = {};
     statusHandler = {};
     soundHandler = {};
+    inputAcceptedHandler = {};
     pending.clear();
     exitedUnexpectedly = false;
     tickInFlight = false;

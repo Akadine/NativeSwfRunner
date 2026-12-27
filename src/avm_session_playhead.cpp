@@ -45,7 +45,9 @@ void AvmSession::appendInputRecord(const InputEvent &event) {
                            {"event", event.type},
                            {"x", event.x},
                            {"y", event.y},
-                           {"pressed", event.pressed}};
+                           {"pressed", event.pressed},
+                           {"modifiers", event.modifiers},
+                           {"textinput", event.hasTextInput}};
     QFile handle(inputRecordPath);
     if (!handle.open(QIODevice::Append | QIODevice::Text)) {
         Logger::global().scoped("session.input").warn(
@@ -78,6 +80,9 @@ void AvmSession::loadInputReplay(const QString &path) {
         event.x = object["x"].toDouble();
         event.y = object["y"].toDouble();
         event.pressed = object["pressed"].toBool();
+        event.modifiers = object["modifiers"].toInt();
+        if (object.contains("textinput"))
+            event.hasTextInput = object["textinput"].toBool();
         const auto frame = uint64_t(object["frame"].toDouble());
         if (!event.type.isEmpty())
             replayQueue.emplace_back(frame, std::move(event));
@@ -1769,6 +1774,7 @@ void AvmSession::save(const QString &path) const {
             return "runner";
         }
     }();
+    const auto savedWallClockMs = avm1ElapsedMilliseconds();
     QJsonObject state{{"format", "NativeSwfRunner.timeline-state"},
                       {"version", 1},
                       {"runtimeState", playable ? "native" : "timeline"},
@@ -1776,6 +1782,8 @@ void AvmSession::save(const QString &path) const {
                       {"swf", movie->path},
                       {"sha256", QString::fromLatin1(movie->hash)},
                       {"tick", QString::number(tick)},
+                      {"frame", QString::number(tick + 1)},
+                      {"simulationFrameSequence", QString::number(simulationFrameSequence)},
                       {"fractional", fractional},
                       {"speed", speed},
                       {"width", resolution.width()},
@@ -1785,7 +1793,8 @@ void AvmSession::save(const QString &path) const {
                       {"pressedButtonTarget", int(pressedButtonTarget)},
                       {"pressedButtonParentPath", pressedButtonParentPath},
                       {"paused", paused}};
-    state.insert("avm1ElapsedMs", QString::number(avm1ElapsedMilliseconds()));
+    state.insert("avm1ElapsedMs", QString::number(savedWallClockMs));
+    state.insert("wallClockMs", QString::number(savedWallClockMs));
     state.insert("avm1RandomState", QString::number(avm1RandomState));
     state.insert("stageQuality", movie->stageQuality->name());
     state.insert("qualityReturnToBest", movie->stageQuality->returnMode == StageQuality::Best);
@@ -1795,7 +1804,8 @@ void AvmSession::save(const QString &path) const {
     QJsonArray inputState;
     for (const auto &event : input)
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
-                                      {"pressed", event.pressed}, {"modifiers", event.modifiers}});
+                                      {"pressed", event.pressed}, {"modifiers", event.modifiers},
+                                      {"textinput", event.hasTextInput}});
     state.insert("input", inputState);
     QJsonArray soundState;
     for (const auto &event : timelineSoundEvents)
@@ -1874,6 +1884,20 @@ void AvmSession::restore(const QString &path) {
         height < 64 || width > 4096 || height > 4096 || !o["paused"].isBool() ||
         o["swf"].toString().isEmpty())
         fail("Invalid save-state fields");
+    if (o.contains("frame")) {
+        bool displayFrameOk = false;
+        const auto displayFrame = o.value("frame").toString().toULongLong(&displayFrameOk);
+        if (!displayFrameOk || displayFrame != frame + 1)
+            fail("Invalid one-based frame in save state");
+    }
+    bool simulationFrameSequenceOk = true;
+    const auto savedSimulationFrameSequence =
+        o.value("simulationFrameSequence").isUndefined()
+            ? frame
+            : o.value("simulationFrameSequence").toString().toULongLong(
+                  &simulationFrameSequenceOk);
+    if (!simulationFrameSequenceOk || savedSimulationFrameSequence > 1000000000000ULL)
+        fail("Invalid simulation-frame sequence in save state");
     auto swfPath = o["swf"].toString();
     if (!QFileInfo::exists(swfPath)) {
         const auto besideState = QFileInfo(path).dir().filePath(QFileInfo(swfPath).fileName());
@@ -1887,10 +1911,12 @@ void AvmSession::restore(const QString &path) {
     if (QString::fromLatin1(restored.movie->hash) != o["sha256"].toString())
         fail("The SWF has changed; this state belongs to a different file.");
     bool avm1ElapsedOk = true;
-    const auto avm1ElapsedOffset = o.value("avm1ElapsedMs").isUndefined()
+    const auto wallClockValue = o.value("wallClockMs").isUndefined()
+                                    ? o.value("avm1ElapsedMs")
+                                    : o.value("wallClockMs");
+    const auto avm1ElapsedOffset = wallClockValue.isUndefined()
                                        ? uint64_t(0)
-                                       : o.value("avm1ElapsedMs").toString().toULongLong(
-                                             &avm1ElapsedOk);
+                                       : wallClockValue.toString().toULongLong(&avm1ElapsedOk);
     if (!avm1ElapsedOk)
         fail("Invalid AVM1 elapsed-time save-state field");
     restored.avm1ElapsedBaseMs = avm1ElapsedOffset;
@@ -1924,6 +1950,7 @@ void AvmSession::restore(const QString &path) {
     if (!restored.playable && runtimeState != "timeline")
         fail("This state requires a runtime snapshot that this build cannot restore.");
     restored.tick = frame;
+    restored.simulationFrameSequence = savedSimulationFrameSequence;
     restored.fractional = fraction;
     restored.speed = rate;
     restored.resolution = {width, height};
@@ -1977,7 +2004,10 @@ void AvmSession::restore(const QString &path) {
         const auto event = value.toObject();
         restored.enqueueInput({event["type"].toString(), event["x"].toDouble(),
                                event["y"].toDouble(), event["pressed"].toBool(),
-                               event["modifiers"].toInt()});
+                               event["modifiers"].toInt(),
+                               event.value("textinput").isUndefined()
+                                   ? true
+                                   : event.value("textinput").toBool()});
     }
     restored.timers.restoreSnapshot(o.value("timers").toArray());
     const auto avm2State = o.value("avm2").toArray();

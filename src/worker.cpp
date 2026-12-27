@@ -15,8 +15,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QTextStream>
 #include <QElapsedTimer>
+#include <QDir>
+#include <QStandardPaths>
 #include <algorithm>
 
 namespace nsr {
@@ -104,6 +107,32 @@ int runWorker(int argc, char **argv, bool compileNative) {
             error.flush();
         });
         auto sourcePath = QString::fromLocal8Bit(argv[2]);
+        QString stateFilePath;
+        auto stateDirectory =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                .filePath(QStringLiteral("states"));
+        QString routeFilePath;
+        auto routeDirectory = QDir::current().filePath(QStringLiteral("debug-tmp/route-checkpoints/nsr"));
+        for (int index = 3; index < argc; ++index) {
+            const auto option = QString::fromLocal8Bit(argv[index]);
+            if ((option == QStringLiteral("--stateFile") ||
+                 option == QStringLiteral("--stateDir") ||
+                 option == QStringLiteral("--routeFile") ||
+                 option == QStringLiteral("--routeDir")) && index + 1 >= argc)
+                fail(option + QStringLiteral(" requires a path"));
+            if (option == QStringLiteral("--stateFile"))
+                stateFilePath = QString::fromLocal8Bit(argv[++index]);
+            else if (option == QStringLiteral("--stateDir"))
+                stateDirectory = QString::fromLocal8Bit(argv[++index]);
+            else if (option == QStringLiteral("--routeFile"))
+                routeFilePath = QString::fromLocal8Bit(argv[++index]);
+            else if (option == QStringLiteral("--routeDir"))
+                routeDirectory = QString::fromLocal8Bit(argv[++index]);
+            else
+                fail(QStringLiteral("Unknown worker option: %1").arg(option));
+        }
+        if (!stateFilePath.isEmpty() && !routeFilePath.isEmpty())
+            fail("A worker cannot load both a runtime state and a probe route");
         if (QFileInfo(sourcePath).suffix().compare("nsr-run", Qt::CaseInsensitive) == 0) {
             const auto manifest = RunnableManifest::read(sourcePath);
             sourcePath = manifest.resolveSwf(sourcePath);
@@ -116,10 +145,61 @@ int runWorker(int argc, char **argv, bool compileNative) {
             if (hash != manifest.swfSha256)
                 fail("The runnable's original SWF has changed.");
         }
-        AvmSession session;
-        session.open(sourcePath, compileNative);
         const auto scaleFactor = workerScaleFactorFromValue(
             qEnvironmentVariable("NSR_SWBACKEND_SCALE_FACTOR"));
+        AvmSession session;
+        QJsonObject probeRoute;
+        if (!routeFilePath.isEmpty()) {
+            QFile routeFile(routeFilePath);
+            if (!routeFile.open(QIODevice::ReadOnly))
+                fail(QStringLiteral("Cannot open probe route: %1").arg(routeFile.errorString()));
+            if (routeFile.size() > 20 * 1024 * 1024)
+                fail("Probe route is too large");
+            QJsonParseError routeError;
+            const auto routeDocument = QJsonDocument::fromJson(routeFile.readAll(), &routeError);
+            if (routeError.error != QJsonParseError::NoError || !routeDocument.isObject())
+                fail("Invalid probe route JSON");
+            const auto routeObject = routeDocument.object();
+            if (routeObject["format"] != "NativeSwfRunner.probe-route" ||
+                routeObject["version"].toInt() != 1 ||
+                routeObject["swf"].toString() != sourcePath ||
+                !routeObject["commands"].isArray() ||
+                routeObject["commands"].toArray().size() > 1000000)
+                fail("Invalid probe route or mismatched SWF");
+            QFile source(sourcePath);
+            if (!source.open(QIODevice::ReadOnly))
+                fail(QStringLiteral("Cannot open the requested SWF: %1")
+                         .arg(source.errorString()));
+            const auto requestedHash =
+                QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256).toHex();
+            if (routeObject["swfSha256"].toString().toLatin1() != requestedHash)
+                fail("The probe route belongs to a different SWF");
+            probeRoute = routeObject;
+            session.open(sourcePath, compileNative);
+        } else if (!stateFilePath.isEmpty()) {
+            QFile stateFile(stateFilePath);
+            if (!stateFile.open(QIODevice::ReadOnly))
+                fail(QStringLiteral("Cannot open state file: %1").arg(stateFile.errorString()));
+            if (stateFile.size() > 20 * 1024 * 1024)
+                fail("State file is too large");
+            QJsonParseError stateError;
+            const auto stateDocument = QJsonDocument::fromJson(stateFile.readAll(), &stateError);
+            if (stateError.error != QJsonParseError::NoError || !stateDocument.isObject())
+                fail("Invalid state file JSON");
+            session.restore(stateFilePath);
+            QFile source(sourcePath);
+            if (!source.open(QIODevice::ReadOnly))
+                fail(QStringLiteral("Cannot open the requested SWF: %1")
+                         .arg(source.errorString()));
+            const auto requestedHash =
+                QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+            if (!session.movie || requestedHash.toHex() != session.movie->hash)
+                fail("The state file belongs to a different SWF");
+        } else {
+            session.open(sourcePath, compileNative);
+        }
+        stateDirectory = QDir::cleanPath(QFileInfo(stateDirectory).absoluteFilePath());
+        routeDirectory = QDir::cleanPath(QFileInfo(routeDirectory).absoluteFilePath());
         // The logical viewport follows the movie stage so probe points stay in movie-pixel
         // space. The physical worker surface and incoming pointer coordinates are both
         // multiplied by the desktop scale factor below.
@@ -129,6 +209,67 @@ int runWorker(int argc, char **argv, bool compileNative) {
         session.resolution = workerViewportForScale(logicalResolution, scaleFactor);
         if (session.resolution.isEmpty())
             fail("Invalid physical worker resolution");
+        if (!probeRoute.isEmpty()) {
+            const auto commands = probeRoute["commands"].toArray();
+            for (const auto &entry : commands) {
+                const auto command = entry.toObject();
+                const auto name = command["command"].toString();
+                if (name == "frame") {
+                    session.advanceFrames(1);
+                } else if (name == "tick") {
+                    if (command.contains("speed"))
+                        session.speed = std::clamp(command["speed"].toDouble(session.speed),
+                                                   .05, 100.);
+                    session.advance(command["seconds"].toDouble());
+                } else if (name == "input") {
+                    const QPointF inputPoint(command["x"].toDouble(),
+                                             command["y"].toDouble());
+                    const auto point = command["physicalPixels"].toBool()
+                                           ? inputPoint
+                                           : workerInputPointForScale(inputPoint, scaleFactor);
+                    session.enqueueInput(
+                        {command["event"].toString(), point.x(), point.y(),
+                         command["pressed"].toBool(), command["modifiers"].toInt(),
+                         command.contains("textinput")
+                             ? command["textinput"].toBool()
+                             : true});
+                    session.advance(0.);
+                } else if (name == "goto") {
+                    if (!session.gotoLabel(command["label"].toString(),
+                                           command["play"].toBool()))
+                        fail("Probe checkpoint contains an unknown frame label");
+                } else if (name == "pause") {
+                    session.pause(PauseReason::Game);
+                } else if (name == "resume") {
+                    session.resume();
+                } else if (name == "focus") {
+                    session.setFocus(command["focused"].toBool());
+                } else {
+                    fail(QStringLiteral("Probe checkpoint contains an unsupported command: %1")
+                             .arg(name));
+                }
+            }
+            bool frameOk = false;
+            const auto playheadByEngine = probeRoute["playheadFrame"].toObject();
+            const auto savedPlayhead = playheadByEngine.isEmpty()
+                                           ? probeRoute["playheadFrame"].toString()
+                                           : playheadByEngine["nsr"].toString();
+            const auto expectedFrame =
+                savedPlayhead.toULongLong(&frameOk);
+            bool sequenceOk = false;
+            const auto sequenceByEngine =
+                probeRoute["simulationFrameSequence"].toObject();
+            const auto savedSequence = sequenceByEngine.isEmpty()
+                                           ? probeRoute["simulationFrameSequence"].toString()
+                                           : sequenceByEngine["nsr"].toString();
+            const auto expectedSequence =
+                savedSequence.toULongLong(&sequenceOk);
+            bool currentFrameOk = false;
+            const auto currentFrame = workerTick(session).toULongLong(&currentFrameOk);
+            if (!frameOk || !sequenceOk || !currentFrameOk || currentFrame != expectedFrame ||
+                session.simulationFrameSequence != expectedSequence)
+                fail("Probe checkpoint replay did not reach its recorded frame");
+        }
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
         const auto sendFullScreenRequest = [&] {
@@ -179,8 +320,14 @@ int runWorker(int argc, char **argv, bool compileNative) {
                     {"quality", session.movie->stageQuality->token()},
                     {"compilationPlan", artifact.codeCurrent},
                     {"assetSource", sourcePath},
+                    {"tick", workerTick(session)},
+                    {"simulationFrameSequence", QString::number(session.simulationFrameSequence)},
+                    {"stateFile", stateFilePath},
+                    {"routeFile", routeFilePath},
                     {"width", session.resolution.width()},
                     {"height", session.resolution.height()}});
+        int selectedStateSlot = 1;
+        int selectedRouteSlot = std::clamp(probeRoute["slot"].toInt(1), 1, 6);
         WorkerFrameFormat frameFormat = WorkerFrameFormat::Png;
         const auto renderFrame = [&session, &out, &frameFormat] {
             const auto image = session.renderFrame(session.resolution);
@@ -370,6 +517,13 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 reply(out, {{"type","traced"},{"what",what},{"on",on}});
                 continue;
             }
+            if (name == "input-record") {
+                session.inputRecordPath = command["path"].toString();
+                reply(out, {{"type", "input-recording"},
+                            {"active", !session.inputRecordPath.isEmpty()},
+                            {"path", session.inputRecordPath}});
+                continue;
+            }
             if (name == "input") {
                 const auto event = command["event"].toString();
                 // The probe protocol keeps the reference worker behavior
@@ -381,20 +535,29 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 const auto point = command["physicalPixels"].toBool()
                                        ? inputPoint
                                        : workerInputPointForScale(inputPoint, scaleFactor);
-                session.enqueueInput({event, point.x(), point.y(), command["pressed"].toBool(),
-                                      command["modifiers"].toInt(),
-                                      command.contains("textinput")
-                                          ? command["textinput"].toBool()
-                                          : true});
+                const auto pressed = command["pressed"].toBool();
+                const auto modifiers = command["modifiers"].toInt();
+                const auto hasTextInput = command.contains("textinput")
+                                              ? command["textinput"].toBool()
+                                              : true;
+                session.enqueueInput({event, point.x(), point.y(), pressed, modifiers,
+                                      hasTextInput});
                 // Adobe dispatches a button transition's action list after
                 // the state change. Consume input on arrival instead of
                 // leaving it behind the next movie-frame timer tick.
                 session.advance(0.);
                 sendFullScreenRequest();
                 sendSoundEvents(out, session);
-                if (event != "mousemove")
+                if (event != "mousemove" || !session.inputRecordPath.isEmpty())
                     reply(out, {{"type", "input-accepted"},
-                                {"quality", session.movie->stageQuality->token()}});
+                                {"quality", session.movie->stageQuality->token()},
+                                {"frame", QString::number(session.simulationFrameSequence)},
+                                {"event", event},
+                                {"x", point.x()},
+                                {"y", point.y()},
+                                {"pressed", pressed},
+                                {"modifiers", modifiers},
+                                {"textinput", hasTextInput}});
                 continue;
             }
             if (name == "replay") {
@@ -414,6 +577,94 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 reply(out, {{"type", "restored"}, {"tick", workerTick(session)}});
                 renderFrame();
                 sendSoundEvents(out, session);
+                continue;
+            }
+            if (name == "routeSlot") {
+                const auto slot = command["slot"].toInt();
+                if (slot < 1 || slot > 6) {
+                    reply(out, {{"type", "error"},
+                                {"message", "route slot must be between 1 and 6"}});
+                    continue;
+                }
+                selectedRouteSlot = slot;
+                reply(out, {{"type", "route-slot"}, {"slot", selectedRouteSlot}});
+                continue;
+            }
+            if (name == "saveRoute") {
+                auto path = command["path"].toString();
+                if (path.isEmpty()) {
+                    const auto fileName = QFileInfo(session.movie->path).fileName() + "." +
+                                          QString::number(selectedRouteSlot) + ".route.json";
+                    path = QDir(routeDirectory).filePath(fileName);
+                }
+                if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+                    fail("Cannot create the probe-route directory");
+                const auto checkpointText = command["checkpointJson"].toString();
+                QJsonParseError checkpointError;
+                const auto checkpointDocument =
+                    QJsonDocument::fromJson(checkpointText.toUtf8(), &checkpointError);
+                if (checkpointError.error != QJsonParseError::NoError ||
+                    !checkpointDocument.isObject() ||
+                    checkpointDocument.object()["format"] != "NativeSwfRunner.probe-route" ||
+                    checkpointDocument.object()["version"].toInt() != 1 ||
+                    checkpointDocument.object()["swf"].toString() != sourcePath ||
+                    !session.movie ||
+                    checkpointDocument.object()["swfSha256"].toString().toLatin1() !=
+                        session.movie->hash)
+                    fail("Invalid portable probe route");
+                const auto payload = checkpointText.toUtf8();
+                if (payload.size() > 20 * 1024 * 1024)
+                    fail("Portable probe route is too large");
+                QSaveFile output(path);
+                if (!output.open(QIODevice::WriteOnly) || output.write(payload) != payload.size() ||
+                    !output.commit())
+                    fail("Cannot write portable probe route");
+                reply(out, {{"type", "route-saved"},
+                            {"path", QFileInfo(path).absoluteFilePath()},
+                            {"slot", selectedRouteSlot},
+                            {"tick", workerTick(session)},
+                            {"simulationFrameSequence",
+                             QString::number(session.simulationFrameSequence)}});
+                continue;
+            }
+            if (name == "stateSlot") {
+                const auto slot = command["slot"].toInt();
+                if (slot < 1 || slot > 6) {
+                    reply(out, {{"type", "error"},
+                                {"message", "state slot must be between 1 and 6"}});
+                    continue;
+                }
+                selectedStateSlot = slot;
+                reply(out, {{"type", "state-slot"}, {"slot", selectedStateSlot}});
+                continue;
+            }
+            if (name == "saveState") {
+                auto path = command["path"].toString();
+                if (path.isEmpty()) {
+                    const auto fileName = QFileInfo(session.movie->path).fileName() + "." +
+                                          QString::number(selectedStateSlot) + ".sav";
+                    path = QDir(stateDirectory).filePath(fileName);
+                }
+                if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+                    fail("Cannot create the save-state directory");
+                const auto previouslyPaused = session.paused;
+                const auto previousPauseReason = session.pauseReason;
+                session.pause(PauseReason::Game);
+                try {
+                    session.save(path);
+                } catch (...) {
+                    session.paused = previouslyPaused;
+                    session.pauseReason = previousPauseReason;
+                    throw;
+                }
+                session.paused = previouslyPaused;
+                session.pauseReason = previousPauseReason;
+                reply(out, {{"type", "state-saved"},
+                            {"path", QFileInfo(path).absoluteFilePath()},
+                            {"slot", selectedStateSlot},
+                            {"tick", workerTick(session)},
+                            {"simulationFrameSequence",
+                             QString::number(session.simulationFrameSequence)}});
                 continue;
             }
             reply(out, {{"type", "error"}, {"message", "unknown command"}});

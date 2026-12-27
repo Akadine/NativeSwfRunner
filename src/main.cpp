@@ -24,6 +24,7 @@
 #include <QEvent>
 #include <QElapsedTimer>
 #include <QFileDialog>
+#include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QLabel>
@@ -47,6 +48,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
 using namespace nsr;
 enum class RunnerState { Idle = 0, Running = 1, Paused = 2 };
 class Window : public QMainWindow {
@@ -56,12 +58,15 @@ class Window : public QMainWindow {
     QtDisplaySurface *canvas = new QtDisplaySurface;
     QLabel *banner = new QLabel;
     QLabel *info = new QLabel;
+    QLabel *inputRecordingStatus = new QLabel;
     QTreeWidget *assets = new QTreeWidget;
     QPlainTextEdit *log = new QPlainTextEdit;
     QTimer timer;
     QElapsedTimer clock;
-    QAction *play = nullptr, *stepForward = nullptr, *save = nullptr, *restart = nullptr,
+    QAction *play = nullptr, *stepForward = nullptr, *recordInputs = nullptr,
+            *save = nullptr, *restart = nullptr,
             *closeFile = nullptr, *preview = nullptr, *fullScreen = nullptr;
+    QAction *statusBarAction = nullptr;
     QMenu *scaleModeMenu = nullptr, *qualityMenu = nullptr;
     QActionGroup *scaleModeGroup = nullptr, *qualityGroup = nullptr;
     QAction *letterboxAction = nullptr, *forceScaleModeAction = nullptr;
@@ -70,6 +75,9 @@ class Window : public QMainWindow {
     bool forceScaleMode = false;
     int selected = -1;
     bool previewing = false;
+    QString inputRecordingPath;
+    QString lastRecordedInput;
+    bool statusBarForcedForInputRecording = false;
     bool canvasWantsFocus = true;
     bool autoPauseOnFocusLoss = true;
     QHash<QWidget *, bool> fullScreenWidgetVisibility;
@@ -86,6 +94,120 @@ class Window : public QMainWindow {
     bool workerMouseCoordinatesPhysical = false;
     int workerMouseX = 0;
     int workerMouseY = 0;
+
+    void updateInputRecordingStatus() {
+        const bool recording = !inputRecordingPath.isEmpty();
+        if (recording && !statusBar()->isVisible()) {
+            statusBarForcedForInputRecording = true;
+            statusBar()->show();
+        } else if (!recording && statusBarForcedForInputRecording) {
+            statusBarForcedForInputRecording = false;
+            statusBar()->hide();
+        }
+        if (statusBarAction) {
+            const auto signalsWereBlocked = statusBarAction->blockSignals(true);
+            statusBarAction->setChecked(statusBar()->isVisible());
+            statusBarAction->setEnabled(!recording);
+            statusBarAction->blockSignals(signalsWereBlocked);
+        }
+        if (recordInputs) {
+            recordInputs->setEnabled(bool(session.movie));
+            recordInputs->setChecked(recording);
+            recordInputs->setText(recording ? QStringLiteral("Stop Recording Inputs")
+                                            : QStringLiteral("Record Inputs…"));
+            recordInputs->setToolTip(
+                recording ? QStringLiteral("Stop recording input events for this run")
+                          : QStringLiteral("Restart this SWF and record each input by frame"));
+        }
+        if (!inputRecordingStatus)
+            return;
+        inputRecordingStatus->setVisible(recording);
+        if (!recording) {
+            inputRecordingStatus->clear();
+            inputRecordingStatus->setToolTip({});
+            return;
+        }
+        const auto fileName = QFileInfo(inputRecordingPath).fileName();
+        const auto latest = lastRecordedInput.isEmpty()
+                                ? QStringLiteral("waiting for input")
+                                : lastRecordedInput;
+        inputRecordingStatus->setText(
+            QStringLiteral("● Recording to %1 · %2").arg(fileName, latest));
+        inputRecordingStatus->setToolTip(
+            QStringLiteral("Input recording is active for this run.\nFile: %1\nLast input: %2")
+                .arg(QFileInfo(inputRecordingPath).absoluteFilePath(), latest));
+    }
+
+    void noteRecordedInput(const QJsonObject &input) {
+        if (inputRecordingPath.isEmpty())
+            return;
+        const auto frameValue = input.value(QStringLiteral("frame"));
+        const auto frame = frameValue.isString()
+                               ? frameValue.toString()
+                               : QString::number(quint64(frameValue.toDouble()));
+        const auto event = input.value(QStringLiteral("event")).toString();
+        const auto x = QString::number(input.value(QStringLiteral("x")).toDouble(), 'g', 12);
+        const auto y = QString::number(input.value(QStringLiteral("y")).toDouble(), 'g', 12);
+        const auto pressed = input.value(QStringLiteral("pressed")).toBool();
+        lastRecordedInput = QStringLiteral("Frame %1 = %2 %3,%4 %5")
+                                .arg(frame, event, x, y,
+                                     pressed ? QStringLiteral("true") : QStringLiteral("false"));
+        updateInputRecordingStatus();
+    }
+
+    void stopInputRecording() {
+        if (inputRecordingPath.isEmpty()) {
+            refresh();
+            return;
+        }
+        const auto fileName = QFileInfo(inputRecordingPath).fileName();
+        inputRecordingPath.clear();
+        lastRecordedInput.clear();
+        session.inputRecordPath.clear();
+        worker.setInputRecordingPath({});
+        statusBar()->showMessage(QStringLiteral("Input recording stopped: %1").arg(fileName),
+                                 5000);
+        refresh();
+    }
+
+    void startInputRecording() {
+        if (!session.movie) {
+            refresh();
+            return;
+        }
+        const auto gamePath = session.movie->path;
+        const QFileInfo movieInfo(gamePath);
+        const auto suggestedPath = movieInfo.absolutePath() + "/" + movieInfo.fileName() +
+                                   QStringLiteral(".inputs.jsonl");
+        const auto selectedPath = QFileDialog::getSaveFileName(
+            this, QStringLiteral("Record Inputs"), suggestedPath,
+            QStringLiteral("Input recordings (*.jsonl);;All files (*)"));
+        if (selectedPath.isEmpty()) {
+            refresh();
+            return;
+        }
+        if (QFileInfo::exists(selectedPath) &&
+            QMessageBox::question(this, QStringLiteral("Replace input recording?"),
+                                  QStringLiteral("Replace the existing file?\n%1")
+                                      .arg(selectedPath),
+                                  QMessageBox::Yes | QMessageBox::Cancel,
+                                  QMessageBox::Cancel) != QMessageBox::Yes) {
+            refresh();
+            return;
+        }
+        QFile output(selectedPath);
+        if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            QMessageBox::warning(this, QStringLiteral("Input recording"), output.errorString());
+            refresh();
+            return;
+        }
+        output.close();
+        if (load(gamePath, selectedPath))
+            statusBar()->showMessage(
+                QStringLiteral("Recording inputs for this run to %1").arg(selectedPath), 6000);
+        else
+            refresh();
+    }
 
     /**
      * @brief Apply one GUI playback state to its clock, timer, and worker request gate.
@@ -241,6 +363,10 @@ class Window : public QMainWindow {
         layout->addWidget(canvas, 1);
         info->setStyleSheet("color: #8c9eb7; padding: 4px;");
         setCentralWidget(root);
+        inputRecordingStatus->setStyleSheet(
+            "QLabel { color: #f0c36a; font-weight: 600; padding: 0 8px; }");
+        inputRecordingStatus->setVisible(false);
+        statusBar()->addPermanentWidget(inputRecordingStatus);
         auto file = menuBar()->addMenu("&File");
         auto open = file->addAction("&Open SWF…");
         open->setShortcut(QKeySequence::Open);
@@ -258,6 +384,8 @@ class Window : public QMainWindow {
             worker.stop();
             workerFrame = {};
             workerFrameReady = false;
+            inputRecordingPath.clear();
+            lastRecordedInput.clear();
             session.close();
             setRunnerState(RunnerState::Idle);
             previewing = false;
@@ -375,6 +503,14 @@ class Window : public QMainWindow {
             } else if (session.playable) {
                 worker.stepFrame();
             }
+        });
+        recordInputs = emulation->addAction("Record Inputs…");
+        recordInputs->setCheckable(true);
+        connect(recordInputs, &QAction::triggered, this, [this](bool enabled) {
+            if (enabled)
+                startInputRecording();
+            else
+                stopInputRecording();
         });
         restart = emulation->addAction("Reload game");
         restart->setShortcut(QKeySequence("Ctrl+R"));
@@ -505,7 +641,9 @@ class Window : public QMainWindow {
                 "1. File → Open SWF, or drop a local SWF onto the window.\n2. Reload game "
                 "reopens the current movie in this runner window. Each load "
                 "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
-                "movies play automatically. Ctrl+P pauses; Ctrl+F steps one frame while paused; "
+                "movies play automatically. Ctrl+P pauses; Ctrl+F steps one frame while paused. "
+                "Run → Record Inputs restarts the current SWF and shows the recording file and "
+                "latest input in the status bar. "
                 "F11 toggles full screen while a game is "
                 "loaded.\n4. View "
                 "toggles the playback toolbar and debug panels. Options → Auto-pause on focus loss "
@@ -538,6 +676,7 @@ class Window : public QMainWindow {
         toolbar->addSeparator();
         toolbar->addAction(play);
         toolbar->addAction(stepForward);
+        toolbar->addAction(recordInputs);
         toolbar->addAction(restart);
         toolbar->hide();
         view->addAction(toolbar->toggleViewAction());
@@ -592,7 +731,7 @@ class Window : public QMainWindow {
         view->addAction(diagnostics->toggleViewAction());
         resizeDocks({diagnostics}, {150}, Qt::Vertical);
         view->addSeparator();
-        auto statusBarAction = view->addAction("Status bar");
+        statusBarAction = view->addAction("Status bar");
         statusBarAction->setCheckable(true);
         connect(statusBarAction, &QAction::toggled, this,
                 [this](bool visible) { statusBar()->setVisible(visible); });
@@ -641,6 +780,11 @@ class Window : public QMainWindow {
                 // (including lowercase) separate from `Key.isDown`'s legacy code.
                 session.enqueueInput({type, double(mapped.x()), double(mapped.y()), pressed,
                                       modifiers, !type.startsWith("key:")});
+            if ((!worker.running() || previewing) && !inputRecordingPath.isEmpty())
+                noteRecordedInput(QJsonObject{
+                    {"frame", QString::number(session.simulationFrameSequence)},
+                    {"event", type}, {"x", mapped.x()}, {"y", mapped.y()},
+                    {"pressed", pressed}});
             if (worker.running() && !previewing) {
                 if (type == "mousemove") {
                     workerMouseX = mapped.x();
@@ -1104,16 +1248,22 @@ class Window : public QMainWindow {
             QMessageBox::warning(this, "Runner", QString::fromUtf8(e.what()));
         }
     }
-    void load(const QString &path) {
+    bool load(const QString &path,
+              std::optional<QString> inputRecordPathOverride = std::nullopt) {
         // Reload can pass session.movie->path directly. AvmSession::open replaces
         // that Movie on success, so retain a value copy before opening it.
         const QString gamePath = path;
+        bool loaded = false;
         guard([&] {
             statusBar()->showMessage(compileNative
                                          ? "Loading SWF and compiling supported methods into memory…"
                                          : "Loading SWF through the interpreter (-nocompile)…");
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             session.open(gamePath, compileNative);
+            inputRecordingPath = inputRecordPathOverride.value_or(
+                qEnvironmentVariable("NSR_RECORD_INPUT"));
+            session.inputRecordPath = inputRecordingPath;
+            lastRecordedInput.clear();
             canvas->setStageBackgroundColor(session.movie->background);
             previewing = false;
             // Clear the previous movie's audio before the new worker can emit
@@ -1141,6 +1291,7 @@ class Window : public QMainWindow {
                 fail("Unable to build the cached worker executable.");
             workerFrame = {};
             workerFrameReady = false;
+            workerMouseMovePending = false;
             worker.start(
                 workerExecutable, gamePath,
                 [this](const QImage &frame, uint64_t tick, uint16_t pointerButtonTarget) {
@@ -1194,12 +1345,15 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative,
-                1.);
+                1., std::nullopt, std::nullopt, inputRecordPathOverride,
+                [this](const QJsonObject &input) { noteRecordedInput(input); });
             worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
             populate();
             refresh();
+            loaded = true;
         });
+        return loaded;
     }
     void showLibrary() {
         assets->clear();
@@ -1279,6 +1433,7 @@ class Window : public QMainWindow {
     void refresh() {
         bool loaded = bool(session.movie);
         updateViewSettings();
+        updateInputRecordingStatus();
         bool running = loaded && (session.playable || previewing);
         play->setEnabled(running);
         stepForward->setEnabled(loaded && runnerState == RunnerState::Paused &&
@@ -1350,7 +1505,8 @@ static void printCommandLineHelp() {
         << "Native SWF Runner\n"
         << "Usage:\n"
         << "  native-swf-runner [movie.swf]\n"
-        << "  native-swf-runner --worker movie.swf\n"
+        << "  native-swf-runner --worker movie.swf [--stateFile path] [--stateDir directory] "
+           "[--routeFile path] [--routeDir directory]\n"
         << "  native-swf-runner --inspect movie.swf [render.png [asset|root [tick]]]\n"
         << "  native-swf-runner --benchmark movie.swf [frames]\n"
         << "  native-swf-runner --debug-frames frames movie.swf [render.png]\n"

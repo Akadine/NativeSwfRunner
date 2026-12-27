@@ -112,7 +112,7 @@ root (or create `debug-tmp` in the directory you launch from).
 
 ## 6. Headless interactive driver: the worker protocol
 
-`--worker <movie>` is the headless JSON line protocol on stdin/stdout; it is the practical way to
+`--worker <movie> [--stateFile <path>] [--stateDir <directory>] [--routeFile <path>] [--routeDir <directory>]` is the headless JSON line protocol on stdin/stdout; it is the practical way to
 feed key/mouse actions to a title and get screenshots without a window. It is also the reason
 `--debug-frames` sweeps exist: one process keeps the parse, the display list, and the audio state
 warm across the whole capture.
@@ -120,8 +120,29 @@ warm across the whole capture.
 Commands: `negotiate {"frames":"png-binary|raw-rgba8888"}`, `tick {"seconds":…,"speed":…}`, `frame` (credit one deterministic frame), `render`,
 `input {"event":"mouse|key:NAME","x":…,"y":…,"pressed":bool,"modifiers":…}`, `pause`, `resume`,
 `focus`, `resize {"width":…,"height":…}`, `goto {"label":…,"play":bool}`, `debug-state`,
-`save`/`restore`, `quit`. `input` also advances with `advance(0.)` so a button transition's action
+`save`/`restore`, `stateSlot {"slot":1..6}`, `saveState`, `routeSlot {"slot":1..6}`,
+`saveRoute`, `quit`. `input` also advances with `advance(0.)` so a button transition's action
 list runs on arrival.
+
+**Probe route checkpoint note:** the route steps below select a checkpoint slot
+and save/load a replay prefix; they do not save the live engine state. True
+engine-local save states are a separate feature tracked in
+`docs/PLAYER_STATE_SERIALIZATION.md`.
+
+For NSR, `stateSlot` selects one of six engine runtime save paths and `saveState`
+writes `<movie-file>.<slot>.sav` under `--stateDir` (default: application data).
+The full-runtime Ruffle `Player` serializer is not implemented yet; its worker
+returns an explicit error for `stateSlot`/`saveState` rather than pretending a
+route replay is a state snapshot. Ruffle and NSR state formats are intended to
+be engine-local, not interchangeable.
+
+`routeSlot`/`saveRoute` are separate probe-route replay commands. `probe_runner.py`
+stores the SWF hash, monotonic frame sequence, each engine's playhead frame,
+requested route time in `wallClockMs`, and the `frame`/`tick`/`input` command
+history. They write portable route files to engine-specific
+`route-checkpoints/<engine>/<tag>` folders. Load with `--route-file` and
+`--ruffle-route-file`; these reconstruct state by replaying the saved prefix,
+not by restoring an engine snapshot.
 
 Replies are JSON lines; a `render` reply `{"type":"frame",…}` is followed on stdout by a binary
 frame: a line `@FRAME <byteCount>`, then exactly that many payload bytes. Read the JSON line, then
@@ -148,7 +169,7 @@ The current convention is **one probe script and one driver for both engines**:
 named click spots, `[poll]` debug-state selectors, `[wait]` WaitForSettle/WaitForChange rules
 (`tick=` frames per poll, `max=` polls, `stable=N` or `changed=1`), and `[steps]` in order
 (`tick`, `click`, `hover`, `wait`, `solve` = hover/press/release with `bid=` and `tries=`,
-`dump`, `shot`, `trace`). `debug-tmp/leo56/probe_runner.py --file <probe> --runner nsr|ruffle
+`dump`, `shot`, `trace`, `routeSlot`, `saveRoute`). `debug-tmp/leo56/probe_runner.py --file <probe> --runner nsr|ruffle
 --tag <tag>` drives either engine from it and writes `<engine>-<tag>.probe.txt` observations beside
 `<engine>-<tag>.worker.log`. Both sides step, wait and poll the same way, so a difference between
 the two observation logs is an engine difference rather than a route difference.

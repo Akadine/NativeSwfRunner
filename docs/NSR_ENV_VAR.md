@@ -53,12 +53,20 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 | `NSR_SCREENSHOT` | path | writes one frame's PNG (the probe's `shot` step is the worker path; this is the CLI path) | `src/main.cpp:1860-1862` |
 | `NSR_DEBUG_LABEL` | text | tags a debug build/label string into records | `src/main.cpp:1752-1753` |
 | `NSR_SMOKE_TEST` | set | runs the built-in smoke path | `src/main.cpp` |
-| `NSR_RECORD_INPUT` / `NSR_REPLAY_INPUT` | path | records (`enqueueInput`) then re-fires a click/hover route at its recorded frames | `src/avm_session.cpp:110-112`, documented in `src/avm_session.h:154-155` |
+| `NSR_RECORD_INPUT` / `NSR_REPLAY_INPUT` | path | records (`enqueueInput`) then re-fires a click/hover route at its recorded simulation frames | `src/avm_session.cpp:110-112`, documented in `src/avm_session.h:154-155` |
 | `NSR_PROBE_BUTTON_GRID` | set | scans button states over a grid and reports each (`bid=`/`tries=` solving in the probe routes) | `src/main.cpp:1673-1676` |
 | `NSR_TRACE_INPUT` | set | input events, hover/press state and the `advance(0.)` button transitions | `src/main.cpp`, `src/session*` |
 | `NSR_TRACE_WORKER_TIMING` | set | worker per-step timing and GUI worker-scale logging; GUI runs write `debug-tmp/worker-timing.log` unless `NSR_TRACE_INPUT` selects the combined input log | `src/main.cpp:471`, `src/worker_client.cpp:221`, `:255` |
 | `NSR_PROFILE_FRAMES` | set | per-frame timing profile | `src/avm_session_playhead.cpp:127`, `src/avm_session.cpp:972` |
 | `NSR_TRACE_AUDIO`, `NSR_TRACE_OFFLINE`, `NSR_STARTUP_METHOD_CAP`, `NSR_AVM1_SCHEMA_DIR` | set/path | audio backend records, offline-navigation records, AVM2 startup cap, and the AVM1 schema directory override | `src/runtime_audio_mixer.cpp`, `src/avm2.cpp`, `src/avm1_schema.cpp:23` |
+
+The GUI also exposes **Run → Record Inputs**. It is disabled until a movie is
+loaded; selecting it chooses/truncates a JSONL file, restarts the current SWF,
+and records accepted input events with the monotonic simulation frame, event
+type, coordinates, pressed state, modifiers, and text-input flag. A permanent
+status-bar indicator shows the output filename and latest recorded input; hover
+over it for the full path. Selecting the action again stops recording. The
+`NSR_RECORD_INPUT` environment variable remains available for headless workers.
 
 ## AVM2 / ABC (`src/avm2.cpp`)
 

@@ -10,6 +10,7 @@ per-engine worker logs. It deliberately keeps no game-specific behavior.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -26,7 +27,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ruffletrac
 from bmp2png import read_bmp, write_png
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from sound_cues import SoundCues
-from adobe_screenshot import capture_adobe_screenshot
+from adobe_screenshot import capture_adobe_screenshot, swf_stage_metrics
 
 
 _TRACE_FIELDS = re.compile(
@@ -157,6 +158,8 @@ class ProbeWorker:
         root: pathlib.Path,
         log_path: pathlib.Path,
         capture_sounds: bool = False,
+        frame_rate: float = 0.0,
+        checkpoint: dict[str, Any] | None = None,
     ) -> None:
         self.name = name
         self.root = root
@@ -181,6 +184,18 @@ class ProbeWorker:
         self.stdout = self.process.stdout
         self.trace_offset = 0
         self.negotiated = False
+        self.frame_rate = frame_rate
+        self.history: list[dict[str, Any]] = list((checkpoint or {}).get("commands", []))
+        checkpoint_playhead = (checkpoint or {}).get(
+            "playheadFrame", (checkpoint or {}).get("frame", 1 if name == "ruffle" else 0)
+        )
+        if isinstance(checkpoint_playhead, dict):
+            checkpoint_playhead = checkpoint_playhead.get(name, 0)
+        self.latest_tick = int(float(
+            checkpoint_playhead or 0
+        ))
+        self.route_elapsed_ms = float((checkpoint or {}).get("wallClockMs", 0) or 0)
+        self.route_slot_number = int((checkpoint or {}).get("slot", 1))
         # A worker may print logger or progress lines before its handshake, so
         # scan ahead for the ready reply instead of trusting the first line; a
         # silent worker means the movie never loaded, which is worth naming.
@@ -219,9 +234,27 @@ class ProbeWorker:
             self.ready = json.loads(first.decode("utf-8", "replace"))
         if self.ready.get("type") != "ready":
             raise RuntimeError(f"{name}: unexpected ready reply {self.ready!r}")
+        self.latest_tick = int(float(
+            self.ready.get("tick", checkpoint_playhead) or 0
+        ))
+        sequence = self.ready.get("simulationFrameSequence")
+        if sequence is None:
+            sequence = (checkpoint or {}).get("simulationFrameSequence", 0)
+            if isinstance(sequence, dict):
+                sequence = sequence.get(name, 0)
+        self.simulation_frame_sequence = int(float(
+            sequence or 0
+        ))
 
     def send(self, command: dict[str, Any]) -> None:
         """Write one JSON command line to the worker."""
+        verb = command.get("command")
+        if verb in {"frame", "tick", "input", "goto", "pause", "resume", "focus", "quality", "resize"}:
+            self.history.append(dict(command))
+            if verb == "frame" and self.frame_rate > 0:
+                self.route_elapsed_ms += 1000.0 / self.frame_rate
+            elif verb == "tick":
+                self.route_elapsed_ms += max(0.0, float(command.get("seconds", 0.0)) * 1000.0)
         payload = (json.dumps(command, separators=(",", ":")) + "\n").encode("utf-8")
         self.stdin.write(payload)
         self.stdin.flush()
@@ -249,6 +282,10 @@ class ProbeWorker:
     def read_frame(self) -> bytes:
         """Read a frame reply plus its @FRAME marker and binary payload."""
         reply = self.read_json({"frame"})
+        self.latest_tick = int(float(reply.get("tick", self.latest_tick) or 0))
+        sequence = reply.get("simulationFrameSequence")
+        if sequence is not None:
+            self.simulation_frame_sequence = int(float(sequence or 0))
         marker = self.stdout.readline().split()
         if len(marker) != 2 or marker[0] != b"@FRAME":
             raise RuntimeError(f"{self.name}: malformed frame marker {marker!r}")
@@ -264,12 +301,18 @@ class ProbeWorker:
 
     def tick(self, seconds: float) -> dict[str, Any]:
         self.send({"command": "tick", "seconds": seconds})
-        return self.read_json({"advanced"})
+        reply = self.read_json({"advanced"})
+        self.latest_tick = int(float(reply.get("tick", self.latest_tick) or 0))
+        sequence = reply.get("simulationFrameSequence")
+        if sequence is not None:
+            self.simulation_frame_sequence = int(float(sequence or 0))
+        return reply
 
     def frame(self) -> dict[str, Any]:
         """Advance one deterministic player frame, independent of host speed."""
         self.send({"command": "frame"})
         reply = self.read_json({"advanced"})
+        self.latest_tick = int(float(reply.get("tick", self.latest_tick) or 0))
         sequence = reply.get("simulationFrameSequence")
         if sequence is not None:
             self.simulation_frame_sequence = int(float(sequence or 0))
@@ -278,7 +321,23 @@ class ProbeWorker:
     def goto(self, label: str, play: bool) -> dict[str, Any]:
         """Jump the root timeline to a label through the shared worker command."""
         self.send({"command": "goto", "label": label, "play": play})
-        return self.read_json({"navigated"})
+        reply = self.read_json({"navigated"})
+        self.latest_tick = int(float(reply.get("tick", self.latest_tick) or 0))
+        return reply
+
+    def route_slot(self, slot: int) -> dict[str, Any]:
+        """Select one of the worker's six route-checkpoint slots."""
+        self.route_slot_number = slot
+        self.send({"command": "routeSlot", "slot": slot})
+        return self.read_json({"route-slot"})
+
+    def save_route(self, checkpoint_json: str, path: str = "") -> dict[str, Any]:
+        """Save a route-replay checkpoint to its selected slot or explicit path."""
+        command: dict[str, Any] = {"command": "saveRoute", "checkpointJson": checkpoint_json}
+        if path:
+            command["path"] = path
+        self.send(command)
+        return self.read_json({"route-saved"})
 
     def input(self, event: str, x: float, y: float, pressed: bool = False) -> None:
         self.send(
@@ -442,6 +501,8 @@ def main() -> int:
     parser.add_argument("--runner", choices=("nsr", "ruffle", "both", "triple"), default="both",
                         help="triple adds an Adobe32 startup screenshot at each shot step; Adobe input is not replayed")
     parser.add_argument("--game", required=True, help="movie path relative to the repo root")
+    parser.add_argument("--route-file", help="start NSR from a portable probe route checkpoint")
+    parser.add_argument("--ruffle-route-file", help="start Ruffle from its matching route checkpoint")
     parser.add_argument("--dir", dest="home", required=True, help="run output directory")
     parser.add_argument("--tag", required=True, help="run tag")
     parser.add_argument("--upto", type=int, help="stop after this many steps")
@@ -454,8 +515,32 @@ def main() -> int:
     route = parse_probe(root / args.file)
     capture_sounds = any(verb == "soundcmp" for verb, _ in route["steps"])
     names = ["nsr", "ruffle"] if args.runner in {"both", "triple"} else [args.runner]
+    if args.route_file and "nsr" not in names:
+        parser.error("--route-file requires an NSR worker")
+    if args.ruffle_route_file and "ruffle" not in names:
+        parser.error("--ruffle-route-file requires a Ruffle worker")
+    if len(names) == 2 and bool(args.route_file) != bool(args.ruffle_route_file):
+        parser.error("side-by-side route loading needs both --route-file and --ruffle-route-file")
     if args.runner == "triple" and not any(verb == "shot" for verb, _ in route["steps"]):
         parser.error("--runner triple requires at least one `shot` step for Adobe32 capture")
+    frame_rate = swf_stage_metrics((root / args.game).resolve())[2]
+    swf_sha256 = hashlib.sha256((root / args.game).resolve().read_bytes()).hexdigest()
+
+    def load_checkpoint(path: str | None) -> dict[str, Any] | None:
+        if not path:
+            return None
+        value = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        if not isinstance(value, dict) or value.get("format") != "NativeSwfRunner.probe-route":
+            raise ValueError(f"not a Native SWF Runner probe route: {path}")
+        return value
+
+    checkpoints = {
+        "nsr": load_checkpoint(args.route_file),
+        "ruffle": load_checkpoint(args.ruffle_route_file),
+    }
+    if len(names) == 2 and args.route_file and args.ruffle_route_file:
+        if pathlib.Path(args.route_file).read_bytes() != pathlib.Path(args.ruffle_route_file).read_bytes():
+            parser.error("NSR and Ruffle checkpoint files must be byte-identical for a duel")
 
     # The reference debug worker still resolves its movie through
     # debug-tmp/json/worker.json. Point that file at this route's game and
@@ -469,6 +554,9 @@ def main() -> int:
         workerJson.write_text(json.dumps({"swf": args.game}) + "\n", encoding="utf-8")
 
     workers: dict[str, ProbeWorker] = {}
+    routeDirectories = {
+        name: (home / "route-checkpoints" / name / args.tag).resolve() for name in names
+    }
     for name in names:
         env = dict(route["env"].get(name, {}))
         # trace opt-in: if route/env requests opcode trace, ensure gates are set
@@ -476,17 +564,32 @@ def main() -> int:
             nsr_binary = pathlib.Path(
                 os.environ.get("NSR_BINARY", str(root / "build-container/native-swf-runner"))
             )
-            command = [str(nsr_binary), "--worker", args.game]
+            command = [str(nsr_binary), "--worker", args.game,
+                       "--routeDir", str(routeDirectories[name])]
+            if args.route_file:
+                command.extend(("--routeFile", args.route_file))
         else:
             command = [str(root / "../RuffleTrace/target/debug/examples/avm1_debug_worker"), str(root), str((root / "debug-tmp/json/worker.json").resolve())]
+            command.extend(("--routeDir", str(routeDirectories[name])))
+            if args.ruffle_route_file:
+                command.extend(("--routeFile", args.ruffle_route_file))
         workers[name] = ProbeWorker(name, command, env, root, home / f"{name}-{args.tag}.worker.log",
-                                    capture_sounds=capture_sounds)
+                                    capture_sounds=capture_sounds, frame_rate=frame_rate,
+                                    checkpoint=checkpoints[name])
 
     runner_label = {"both": "dual", "triple": "triple"}.get(args.runner, args.runner)
     report: list[str] = [
         f"{runner_label} probe tag={args.tag} game={args.game} runner={args.runner}",
         "steps=" + str(len(route['steps'])),
     ]
+    for worker in workers.values():
+        ready = worker.ready
+        if "simulationFrameSequence" in ready or "avm1ElapsedMs" in ready:
+            report.append(
+                f"  {worker.name}.ready frame={ready.get('tick')} "
+                f"simulationFrameSequence={ready.get('simulationFrameSequence')} "
+                f"routeFile={ready.get('routeFile')}"
+            )
     if args.runner == "triple":
         report.append(
             "Adobe32 side: xdotool replays the route prefix from startup; frame/tick waits are wall-clock approximations"
@@ -684,6 +787,54 @@ def main() -> int:
                     report.append(
                         f"  {worker.name}.goto label={label} play={play} "
                         f"frame={reply.get('frame')} paused={reply.get('paused')}"
+                    )
+            elif verb == "routeSlot":
+                slot = int(rest.strip())
+                for worker in workers.values():
+                    reply = worker.route_slot(slot)
+                    report.append(f"  {worker.name}.routeSlot slot={reply.get('slot')}")
+            elif verb == "saveRoute":
+                path = rest.strip()
+                if path and len(workers) > 1:
+                    raise ValueError("saveRoute path override is only supported with one worker")
+                primary = workers.get("nsr", next(iter(workers.values())))
+                if any(worker.history != primary.history for worker in workers.values()):
+                    raise RuntimeError("worker command histories differ; refusing a shared checkpoint")
+                checkpoint = {
+                    "format": "NativeSwfRunner.probe-route",
+                    "version": 1,
+                    "swf": args.game,
+                    "swfSha256": swf_sha256,
+                    "slot": primary.route_slot_number,
+                    "frame": str(primary.simulation_frame_sequence),
+                    "playheadFrame": {
+                        name: str(worker.latest_tick) for name, worker in workers.items()
+                    },
+                    "simulationFrameSequence": {
+                        name: str(worker.simulation_frame_sequence)
+                        for name, worker in workers.items()
+                    },
+                    "wallClockMs": round(primary.route_elapsed_ms, 6),
+                    "commands": primary.history,
+                }
+                checkpointJson = json.dumps(checkpoint, sort_keys=True,
+                                            separators=(",", ":")) + "\n"
+                saved: dict[str, dict[str, Any]] = {}
+                for worker in workers.values():
+                    saved[worker.name] = worker.save_route(checkpointJson, path)
+                    reply = saved[worker.name]
+                    report.append(
+                        f"  {worker.name}.saveRoute slot={reply.get('slot')} path={reply.get('path')} "
+                        f"frame={checkpoint['frame']} playheadFrame={worker.latest_tick} "
+                        f"simulationFrameSequence={worker.simulation_frame_sequence} "
+                        f"wallClockMs={checkpoint['wallClockMs']}"
+                    )
+                if len(saved) > 1:
+                    contents = [pathlib.Path(saved[name]["path"]).read_bytes() for name in sorted(saved)]
+                    identical = all(value == contents[0] for value in contents[1:])
+                    digest = hashlib.sha256(contents[0]).hexdigest()
+                    report.append(
+                        f"  [checkpointcmp] byte-identical={str(identical).lower()} sha256={digest}"
                     )
             elif verb == "dump":
                 states = {name: worker.state() for name, worker in workers.items()}

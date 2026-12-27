@@ -224,7 +224,9 @@ class AvmSession {
         `RUFFLE_TRACE_INPUT_LOG`: one JSON line per event carrying the monotonic
         simulation `frame` (the reference's `frames_advanced_total`, not the root
         playhead and not wall time — a laggy PC cannot desync a frame-based route),
-        the event `type`, and the movie-space `x`/`y`/`pressed`.
+        the event `type`, movie-space `x`/`y`/`pressed`, keyboard `modifiers`,
+        and whether a key carries a separate text-input event. Replay accepts
+        older records without the latter two fields.
         `NSR_RECORD_INPUT` names the file appended on every `enqueueInput`;
         `NSR_REPLAY_INPUT` loads a recorded route whose events re-fire at their
         recorded frames inside `advance`. The shared format makes a playthrough

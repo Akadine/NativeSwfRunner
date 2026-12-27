@@ -410,6 +410,87 @@ int main(int argc, char **argv) {
                   "Paused single-frame step did not advance and render exactly one movie frame");
         }
         {
+            QTemporaryDir checkpointDirectory;
+            nsr::AvmSession checkpointSession;
+            const auto cadenceFixture =
+                QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
+            checkpointSession.open(cadenceFixture);
+            checkpointSession.pause(nsr::PauseReason::Game);
+            checkpointSession.tick = 49;
+            checkpointSession.simulationFrameSequence = 50;
+            const auto checkpointPath = checkpointDirectory.filePath("checkpoint.sav");
+            checkpointSession.save(checkpointPath);
+
+            nsr::WorkerClient worker;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            bool commandsSent = false;
+            bool stateSaved = false;
+            QJsonObject acceptedInput;
+            const auto stateDirectory = checkpointDirectory.filePath("nsr-slots");
+            const auto inputRecordPath = checkpointDirectory.filePath("input.jsonl");
+            const auto workerExecutable =
+                QDir(QCoreApplication::applicationDirPath()).filePath("native-swf-runner");
+            worker.start(
+                workerExecutable, cadenceFixture,
+                [&](const QImage &frame, uint64_t, uint16_t) {
+                    if (frame.isNull() || commandsSent)
+                        return;
+                    commandsSent = true;
+                    worker.setPlaybackEnabled(false);
+                    worker.send({{"command", "input"}, {"event", "mouse"},
+                                 {"x", 210.}, {"y", 345.}, {"pressed", true},
+                                 {"modifiers", 0}, {"textinput", false}});
+                    worker.send({{"command", "stateSlot"}, {"slot", 3}});
+                    worker.send({{"command", "saveState"}});
+                },
+                [&](const QString &status) {
+                    if (status == QStringLiteral("state-saved")) {
+                        stateSaved = true;
+                        loop.quit();
+                    }
+                },
+                {}, true, 1., std::optional<QString>{checkpointPath},
+                std::optional<QString>{stateDirectory}, std::optional<QString>{inputRecordPath},
+                [&](const QJsonObject &input) { acceptedInput = input; });
+            timeout.start(3000);
+            loop.exec();
+            timeout.stop();
+            worker.stop();
+
+            const auto slotPath = stateDirectory + "/" +
+                                  QFileInfo(cadenceFixture).fileName() + ".3.sav";
+            const auto savedCheckpoint = QFileInfo::exists(slotPath)
+                                             ? QJsonDocument::fromJson(bytes(slotPath)).object()
+                                             : QJsonObject{};
+            const auto recordedInput = QFileInfo::exists(inputRecordPath)
+                                           ? QJsonDocument::fromJson(bytes(inputRecordPath)).object()
+                                           : QJsonObject{};
+            const bool workerCheckpointPass =
+                  stateSaved && commandsSent && acceptedInput.value("event").toString() == "mouse" &&
+                      acceptedInput.value("frame").toString() == "50" &&
+                      recordedInput.value("frame").toDouble() == 50. &&
+                      recordedInput.value("x").toDouble() == 210. &&
+                      recordedInput.value("y").toDouble() == 345. &&
+                      recordedInput.value("textinput").toBool() == false &&
+                      savedCheckpoint.value("frame").toString() == "50" &&
+                      savedCheckpoint.value("simulationFrameSequence").toString() == "50";
+            if (!workerCheckpointPass) {
+                const auto detail = QStringLiteral(
+                    "Worker checkpoint failed: saved=%1 sent=%2 accepted=%3 record=%4 state=%5")
+                    .arg(stateSaved)
+                    .arg(commandsSent)
+                    .arg(QString::fromUtf8(QJsonDocument(acceptedInput).toJson(QJsonDocument::Compact)))
+                    .arg(QString::fromUtf8(QJsonDocument(recordedInput).toJson(QJsonDocument::Compact)))
+                    .arg(QString::fromUtf8(QJsonDocument(savedCheckpoint).toJson(QJsonDocument::Compact)));
+                check(false, detail.toUtf8().constData());
+            } else {
+                check(true, "Worker stateFile, input recording, stateSlot, and saveState checkpoint passed");
+            }
+        }
+        {
             QImage source(2, 1, QImage::Format_ARGB32);
             source.setPixel(0, 0, 0xffff0000);
             source.setPixel(1, 0, 0xff00ff00);
@@ -989,11 +1070,40 @@ int main(int argc, char **argv) {
             nsr::AvmSession recordSession;
             recordSession.open(dir + "/square-C.swf");
             recordSession.simulationFrameSequence = 7;
-            recordSession.enqueueInput({"key:A", 0, 0, true});
+            recordSession.enqueueInput({"mouse", 210, 345, true, 0, false});
             qunsetenv("NSR_RECORD_INPUT");
             const auto recorded = QJsonDocument::fromJson(bytes(recordPath)).object();
-            check(recorded.value("frame").toDouble() == 7.,
-                  "Input recorder did not use the monotonic simulation frame");
+            recordSession.loadInputReplay(recordPath);
+            const auto replayed = recordSession.replayQueue.empty()
+                                      ? nsr::InputEvent{}
+                                      : recordSession.replayQueue.front().second;
+            check(recorded.value("frame").toDouble() == 7. &&
+                      recorded.value("event").toString() == "mouse" &&
+                      recorded.value("x").toDouble() == 210. &&
+                      recorded.value("y").toDouble() == 345. &&
+                      recorded.value("textinput").toBool() == false &&
+                      !recordSession.replayQueue.empty() && replayed.x == 210. &&
+                      replayed.y == 345. && !replayed.hasTextInput,
+                  "Input recorder lost the frame, pointer coordinates, or key/text metadata");
+
+            nsr::AvmSession checkpointSession;
+            checkpointSession.open(dir + "/square-C.swf");
+            checkpointSession.pause(nsr::PauseReason::Game);
+            checkpointSession.tick = 49;
+            checkpointSession.simulationFrameSequence = 50;
+            const auto checkpointPath = libraryRoot.path() + "/checkpoint.sav";
+            checkpointSession.save(checkpointPath);
+            const auto checkpoint = QJsonDocument::fromJson(bytes(checkpointPath)).object();
+            bool wallClockOk = false;
+            checkpoint.value("wallClockMs").toString().toULongLong(&wallClockOk);
+            nsr::AvmSession checkpointRestored;
+            checkpointRestored.restore(checkpointPath);
+            check(checkpoint.value("frame").toString() == "50" &&
+                      checkpoint.value("simulationFrameSequence").toString() == "50" &&
+                      checkpoint.contains("wallClockMs") && wallClockOk &&
+                      checkpointRestored.tick == 49 &&
+                      checkpointRestored.simulationFrameSequence == 50,
+                  "Save state did not preserve one-based frame, input frame sequence, and wall clock");
         }
         {
             QStringList records;

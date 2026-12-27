@@ -152,6 +152,8 @@ This is debug output only; it changes no engine behavior.
 | `tracecmp` | `label` | Compare normalized opcode traces collected since the last trace window and save both raw and normalized logs. |
 | `soundcmp` | `label` | Compare ordered sound requests since startup or the previous sound checkpoint and write per-engine `.sounds.log` files. Reports the first differing index, including a missing tail. |
 | `shot` | `label` | Render both workers, save frame captures, and report a pixel comparison. The label becomes part of the capture filenames. |
+| `routeSlot` | `1`…`6` | Select the route-checkpoint slot used by following `saveRoute` steps. |
+| `saveRoute` | `[path]` | Save a portable replay checkpoint in the selected slot (or to an explicit path for a single-engine run). |
 
 These are the verbs supported by the current `probe_runner.py`. An unknown verb is reported as `SKIP unsupported step` and does not perform an action. A `click` sends mouse move, press, one deterministic frame of held input, then release. Use `frame` rather than elapsed-time `tick` when comparing the same authored frame on slow or differently paced hosts. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; keys reported by only one engine are advisory.
 
@@ -160,6 +162,52 @@ Use `soundcmp` after a frame or input step to compare timeline and button cues. 
 and the reference's resolved sound tags, comparing start/stop, asset ID and SyncNoMultiple. The
 reference trace also gives the owner and local frame in its worker log. Stream blocks, global stops
 and transforms are excluded. A cue match alone cannot establish that a decoder or speaker produced audio.
+
+### Probe route checkpoints (replay, not runtime save states)
+
+These checkpoints belong to the probe route/replay workflow. They serialize a
+command prefix and reconstruct the route by replaying it; they do not snapshot
+the engine's live AVM/display-object state and must not be treated as save
+states. True engine state serialization is tracked separately in
+`docs/PLAYER_STATE_SERIALIZATION.md`.
+
+Add `routeSlot` and `saveRoute` directly to a route:
+
+```ini
+[steps]
+frame = 50
+routeSlot = 1
+saveRoute =
+frame = 5
+routeSlot = 2
+saveRoute =
+```
+
+The runner stores slot files as `<movie-file>.<slot>.route.json` in separate
+`<dir>/route-checkpoints/nsr/<tag>/` and `<dir>/route-checkpoints/ruffle/<tag>/` folders. It writes one
+canonical JSON payload to both workers and reports `[checkpointcmp]
+byte-identical=true` when the files match. The file records `frame` and
+`simulationFrameSequence` as the monotonic probe frame cursor, `playheadFrame`
+per engine, the SWF SHA-256, `wallClockMs` (the duration requested by `frame`
+and `tick` steps), and the route's state-changing command prefix.
+
+Resume a side-by-side run using each engine's own file:
+
+```bash
+python3 debug-tmp/PythonTools/probe_runner.py \
+  --file debug-tmp/my-route.probe --runner both --game path/to/movie.swf \
+  --dir debug-tmp/my-route --tag resume \
+  --route-file debug-tmp/my-route/route-checkpoints/nsr/original/movie.swf.1.route.json \
+  --ruffle-route-file debug-tmp/my-route/route-checkpoints/ruffle/original/movie.swf.1.route.json
+```
+
+For a duel, both files are required and must be byte-identical; the runner
+checks this before launching the workers. The worker options are `--routeFile`
+and `--routeDir`. Ruffle's `Player` is not serializable, so these portable
+headless checkpoints reconstruct state by replaying the saved `frame`, `tick`,
+and `input` prefix. This makes a route easy to resume and compare but does not
+skip the saved prefix's execution, and route `wallClockMs` is not host `GetTimer`
+time. Native GUI `save`/`restore` remains NSR's separate runtime-state format.
 
 Example route:
 

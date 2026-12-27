@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 
 namespace nsr {
 
@@ -111,13 +112,19 @@ class WorkerClient {
     using FrameHandler = std::function<void(const QImage &, uint64_t, uint16_t)>;
     using StatusHandler = std::function<void(const QString &)>;
     using SoundHandler = std::function<void(const QJsonObject &)>;
+    using InputAcceptedHandler = std::function<void(const QJsonObject &)>;
 
     WorkerClient();
     ~WorkerClient();
     void start(const QString &workerExecutable, const QString &swfPath, FrameHandler frame,
                StatusHandler status, SoundHandler sound = {}, bool compileNative = true,
-               double scaleFactor = 0.);
+               double scaleFactor = 0., std::optional<QString> stateFile = std::nullopt,
+               std::optional<QString> stateDirectory = std::nullopt,
+               std::optional<QString> inputRecordPath = std::nullopt,
+               InputAcceptedHandler inputAccepted = {});
     void send(const QJsonObject &command);
+    /** Change the worker's live input-recording target, including after a stop. */
+    void setInputRecordingPath(const QString &path);
     /** Gate GUI-driven ticks/renders without changing the worker's AVM pause state. */
     void setPlaybackEnabled(bool enabled);
     void advance(double seconds, double speed, double frameRate);
@@ -141,6 +148,7 @@ class WorkerClient {
     FrameHandler frameHandler;
     StatusHandler statusHandler;
     SoundHandler soundHandler;
+    InputAcceptedHandler inputAcceptedHandler;
     QByteArray pending;
     QByteArray pendingStandardError;
     bool captureStandardError = false;
@@ -155,6 +163,9 @@ class WorkerClient {
     uint64_t lastSimulationFrameSequence = 0;
     QString workerExecutable;
     QString swfPath;
+    std::optional<QString> stateFileOverride;
+    std::optional<QString> stateDirectoryOverride;
+    std::optional<QString> inputRecordPathOverride;
     bool exitedUnexpectedly = false;
     bool compileNative = true;
     double scaleFactor = 0.;
