@@ -121,9 +121,11 @@ constant-pool, and interpreter scalar state, including references into the
 object graph. The test serializes the archive to JSON, reloads it, restores it,
 and checks restored interpreter values plus added bindings in both AVM1 global
 scope environments. This delta currently rejects changes/deletions to baseline
-Playerglobal properties. Active clip execution, display/AVM2/runtime roots,
-native wrappers, worker routing, and full cross-process continuation tests
-remain outstanding; this is not yet a full-runtime snapshot.
+Playerglobal properties. The active AVM1 clip execution order is saved as
+display-list child-index paths and restored against the target Player's existing
+tree; the display tree itself is not serialized. AVM2/runtime roots, native
+wrappers, worker routing, and full cross-process continuation tests remain
+outstanding; this is not yet a full-runtime snapshot.
 
 ## Acceptance tests
 
