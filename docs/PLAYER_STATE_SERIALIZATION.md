@@ -144,7 +144,9 @@ reachable values are unsupported are omitted by preflight, so full application
 global coverage remains incomplete. Player-global scripts are reconstructed
 from the target Player bootstrap. DateObject and RegExpObject values reached from supported Script globals
 preserve their intrinsic state (timestamp or pattern/flags/last-index), own
-properties, slots, and custom prototype edges. This AVM2 coverage is still exposed through
+properties, slots, and custom prototype edges. DictionaryObject preserves strong
+object-key identity, cycles, values, slots, and prototype edges; weak-key mode
+remains unsupported because Ruffle currently stubs `Dictionary(weakKeys=true)`. This AVM2 coverage is still exposed through
 `snapshot_runtime_archive`/`restore_runtime_archive` and the debug-worker
 save/restore protocol. Full coverage remains open: unsupported Script globals are skipped by preflight; schema-6 saves now carry detached AVM1 clip subtrees and wrapper graphs, resolved by structural identity rather than execution-list position. Schema-5 archives remain readable with their legacy ordinal entries. Domain topology is validated but absent
 domains are not recreated. Native built-in callables reachable
