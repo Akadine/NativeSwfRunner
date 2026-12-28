@@ -113,8 +113,9 @@ older checkpoint schemas are rejected. Version 5 carries AVM2 domain registry
 IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
 TranslationUnit IDs are assigned in load order; restore checks that the target
 Player has matching registries before restoring the supported AVM2 object
-graph. Method lookup by these IDs is the next step; FunctionObject records do
-not yet use them.
+graph. A target method resolver now accepts `(unit_id, method_index,
+is_function)` and a cold test matches the same method key across Players.
+FunctionObject records do not yet use the resolver.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
