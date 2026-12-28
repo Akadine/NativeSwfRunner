@@ -1776,7 +1776,7 @@ void AvmSession::save(const QString &path) const {
     }();
     const auto savedWallClockMs = avm1ElapsedMilliseconds();
     QJsonObject state{{"format", "NativeSwfRunner.timeline-state"},
-                      {"version", 1},
+                      {"version", 2},
                       {"runtimeState", playable ? "native" : "timeline"},
                       {"pauseReason", pauseReasonName},
                       {"swf", movie->path},
@@ -1795,7 +1795,8 @@ void AvmSession::save(const QString &path) const {
                       {"paused", paused}};
     state.insert("avm1ElapsedMs", QString::number(savedWallClockMs));
     state.insert("wallClockMs", QString::number(savedWallClockMs));
-    state.insert("avm1RandomState", QString::number(avm1RandomState));
+    state.insert("avm1RandomSeed", QString::number(avm1RandomSeed));
+    state.insert("avm1RandomDrawCount", QString::number(avm1RandomDrawCount));
     state.insert("stageQuality", movie->stageQuality->name());
     state.insert("qualityReturnToBest", movie->stageQuality->returnMode == StageQuality::Best);
     auto savedReturnQuality = *movie->stageQuality;
@@ -1870,7 +1871,9 @@ void AvmSession::restore(const QString &path) {
     if (error.error != QJsonParseError::NoError || !doc.isObject())
         fail("Invalid save state JSON");
     auto o = doc.object();
-    if (o["format"] != "NativeSwfRunner.timeline-state" || o["version"].toInt() != 1)
+    const int stateVersion = o["version"].toInt();
+    if (o["format"] != "NativeSwfRunner.timeline-state" ||
+        (stateVersion != 1 && stateVersion != 2))
         fail("Unsupported save-state format");
     const auto runtimeState = o["runtimeState"].toString("native");
     if (runtimeState != "native" && runtimeState != "timeline")
@@ -1939,13 +1942,25 @@ void AvmSession::restore(const QString &path) {
                                      : StageQuality::High;
         }
     }
-    bool avm1RandomStateOk = true;
-    if (!o.value("avm1RandomState").isUndefined()) {
-        const auto restoredRandomState = o.value("avm1RandomState").toString().toULongLong(
-            &avm1RandomStateOk);
-        if (!avm1RandomStateOk || restoredRandomState > 0xffffffffULL)
-            fail("Invalid AVM1 random-state save-state field");
-        restored.avm1RandomState = uint32_t(restoredRandomState);
+    if (stateVersion >= 2) {
+        bool seedOk = false;
+        bool drawCountOk = false;
+        const auto seed = o.value("avm1RandomSeed").toString().toULongLong(&seedOk);
+        const auto drawCount =
+            o.value("avm1RandomDrawCount").toString().toULongLong(&drawCountOk);
+        if (!seedOk || seed == 0 || seed > 0xffffffffULL || !drawCountOk)
+            fail("Invalid AVM1 RNG seed/draw-count save-state fields");
+        restored.avm1RandomSeed = uint32_t(seed);
+        restored.avm1RandomState = avm1RandomAdvance(restored.avm1RandomSeed, drawCount);
+        restored.avm1RandomDrawCount = drawCount;
+    } else if (!o.value("avm1RandomState").isUndefined()) {
+        bool stateOk = false;
+        const auto randomState = o.value("avm1RandomState").toString().toULongLong(&stateOk);
+        if (!stateOk || randomState > 0xffffffffULL)
+            fail("Invalid legacy AVM1 random-state save-state field");
+        restored.avm1RandomState = uint32_t(randomState);
+        restored.avm1RandomSeed = restored.avm1RandomState;
+        restored.avm1RandomDrawCount = 0;
     }
     if (!restored.playable && runtimeState != "timeline")
         fail("This state requires a runtime snapshot that this build cannot restore.");

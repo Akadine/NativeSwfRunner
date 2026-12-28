@@ -13,10 +13,42 @@
 #include "logger.h"
 #include <chrono>
 #include <cmath>
+#include <array>
+#include <bit>
 #include <numbers>
 #include <optional>
 
 namespace nsr {
+inline uint32_t avm1RandomLfsrStep(uint32_t value) {
+    return (value & 1u) ? (value >> 1) ^ 0x48000000u : value >> 1;
+}
+
+inline uint32_t avm1RandomApplyTransform(const std::array<uint32_t, 32> &transform,
+                                         uint32_t value) {
+    uint32_t result = 0;
+    while (value) {
+        const auto bit = unsigned(std::countr_zero(value));
+        result ^= transform[bit];
+        value &= value - 1;
+    }
+    return result;
+}
+
+inline uint32_t avm1RandomAdvance(uint32_t seed, uint64_t draws) {
+    std::array<uint32_t, 32> transform{};
+    for (unsigned bit = 0; bit < transform.size(); ++bit)
+        transform[bit] = avm1RandomLfsrStep(uint32_t(1) << bit);
+    while (draws) {
+        if (draws & 1u)
+            seed = avm1RandomApplyTransform(transform, seed);
+        const auto previous = transform;
+        for (unsigned bit = 0; bit < transform.size(); ++bit)
+            transform[bit] = avm1RandomApplyTransform(previous, previous[bit]);
+        draws >>= 1;
+    }
+    return seed;
+}
+
 struct Avm1OpcodeProfileScope {
     SessionExecutionMetrics *metrics = nullptr;
     uint8_t opcode = 0;

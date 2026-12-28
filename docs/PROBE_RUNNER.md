@@ -65,9 +65,10 @@ These are separate engine-specific variables; setting only one does not seed the
 added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
 
 A shared seed pins the starting AVM1 generator state; it does not force the same random sequence if the engines execute a
-different number of `RandomNumber` actions. When seeded behavior differs, compare `avm1.player.rng_draw_count` and the
-normalized opcode trace before concluding that one worker ignored its seed. The shared-seed fixture confirms both seed
-variables produce the same initial draws.
+different number of `RandomNumber` actions. Save states store the original seed and draw count (not the engine's current
+internal RNG value); restore replays the LFSR cursor so the next draw continues identically. When seeded behavior differs,
+compare `avm1.player.rng_seed`, `avm1.player.rng_draw_count`, and the normalized opcode trace before concluding that one worker ignored its seed.
+The shared-seed fixture confirms both seed variables produce the same initial draws.
 
 ### AVM1 quality comparisons
 

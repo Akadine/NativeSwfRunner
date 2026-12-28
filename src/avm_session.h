@@ -950,8 +950,9 @@ class AvmSession {
     uint64_t avm1ElapsedBaseMs = 0;
     /// AVM1 GetTime clock, restored as elapsed time plus time since restore.
     uint64_t avm1ReadClockMilliseconds();
-    /// AVM1 generator state: the avmplus 32-bit `u_value` halved with an XOR mask
-    /// once per draw. Zero means "not seeded yet", matching the reference.
+    /// Original AVM1 seed for portable seed-plus-draw-count checkpoints.
+    uint32_t avm1RandomSeed = 0;
+    /// Current avmplus 32-bit `u_value`, advanced once per draw.
     uint32_t avm1RandomState = 0;
     /// Number of draws from the Player-wide AVM1 generator.
     uint64_t avm1RandomDrawCount = 0;

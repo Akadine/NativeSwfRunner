@@ -749,6 +749,7 @@ QJsonObject AvmSession::debugScalarState() const {
                   double(simulationFrameSequence));
     result.insert(QStringLiteral("avm1.player.rng_draw_count"),
                   double(avm1RandomDrawCount));
+    result.insert(QStringLiteral("avm1.player.rng_seed"), double(avm1RandomSeed));
     if (avm1RandomDrawCount > 0)
         result.insert(QStringLiteral("avm1.player.rng_state"), double(avm1RandomState));
     // The parsed shape style TABLE, the reference worker's one-time scan of the tag stream:

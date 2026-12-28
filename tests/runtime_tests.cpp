@@ -9,6 +9,7 @@
 #include "logger.h"
 #include "reader.h"
 #include "avm_session.h"
+#include "avm_session_helpers.h"
 #include "timer.h"
 #include "vm_instruction.h"
 #include "worker_client.h"
@@ -9681,6 +9682,11 @@ int main(int argc, char **argv) {
                   offscreenBodyThirdWalkFrame.pixelColor(230, 175) == QColor(153, 0, 0),
               "SWF4 CloneSprite duplicate walk did not match the reference after recreation");
         s.speed = cloneTestSpeed;
+        uint32_t steppedRngState = 123456u;
+        for (int draw = 0; draw < 10003; ++draw)
+            steppedRngState = nsr::avm1RandomLfsrStep(steppedRngState);
+        check(nsr::avm1RandomAdvance(123456u, 10003) == steppedRngState,
+              "AVM1 RNG seed/draw cursor fast-forward did not match repeated draws");
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
@@ -9690,10 +9696,24 @@ int main(int argc, char **argv) {
         s.pause(nsr::PauseReason::Runner);
         const auto randomStatePath = randomStateDir.filePath("random-state.json");
         s.save(randomStatePath);
+        QFile randomStateFile(randomStatePath);
+        const bool randomStateOpened = randomStateFile.open(QIODevice::ReadOnly);
+        const auto randomStateJson = randomStateOpened
+                                         ? QJsonDocument::fromJson(randomStateFile.readAll()).object()
+                                         : QJsonObject{};
+        const auto savedRandomSeed = randomStateJson.value("avm1RandomSeed").toString().toULongLong();
+        const auto savedRandomDrawCount =
+            randomStateJson.value("avm1RandomDrawCount").toString().toULongLong();
+        check(randomStateOpened && randomStateJson.value("version").toInt() == 2 &&
+                  !randomStateJson.value("avm1RandomSeed").toString().isEmpty() &&
+                  !randomStateJson.value("avm1RandomDrawCount").toString().isEmpty() &&
+                  !randomStateJson.contains("avm1RandomState"),
+              "Native save state did not encode the portable AVM1 RNG seed/draw cursor");
         const bool nextRandomSucceeded = s.executeActionRecords(randomRecords);
         const auto expectedNextRandom = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         nsr::AvmSession restoredRandom;
         restoredRandom.restore(randomStatePath);
+        const auto restoredRngState = restoredRandom.debugScalarState();
         const bool restoredRandomSucceeded =
             restoredRandom.executeActionRecords(randomRecords);
         const auto restoredNextRandom =
@@ -9709,6 +9729,10 @@ int main(int argc, char **argv) {
                   firstRandomNumber >= 0. && firstRandomNumber < 10. &&
                   std::trunc(firstRandomNumber) == firstRandomNumber &&
                   nextRandomSucceeded && restoredRandomSucceeded &&
+                  uint64_t(restoredRngState.value("avm1.player.rng_seed").toDouble(-1.)) ==
+                      savedRandomSeed &&
+                  uint64_t(restoredRngState.value("avm1.player.rng_draw_count").toDouble(-1.)) ==
+                      savedRandomDrawCount &&
                   restoredNextRandom == expectedNextRandom,
               randomResultDescription.c_str());
         s.open(dir + "/init-action-demo.swf");

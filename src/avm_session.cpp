@@ -146,6 +146,7 @@ void AvmSession::open(const QString &path, bool compileNative) {
     avm1ClockStart = executionStart;
     avm1ElapsedBaseMs = 0;
     avm1RandomDrawCount = 0;
+    avm1RandomSeed = 0;
     // Opt-in shared seed (`NSR_AVM1_RNG_SEED`): the reference player seeds its AVM1
     // generator from the clock, so a dual-engine probe pins both sides to the same
     // start value to compare RNG-driven behaviour without drift.
@@ -153,12 +154,13 @@ void AvmSession::open(const QString &path, bool compileNative) {
         bool seedOk = false;
         const auto parsed = seed.trimmed().toULongLong(&seedOk);
         if (seedOk && parsed <= 0xffffffffULL)
-            avm1RandomState = uint32_t(parsed);
+            avm1RandomSeed = parsed == 0 ? 0x9e3779b9u : uint32_t(parsed);
     }
-    if (!avm1RandomState)
-        avm1RandomState = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
-    if (!avm1RandomState)
-        avm1RandomState = 0x9e3779b9u;
+    if (!avm1RandomSeed)
+        avm1RandomSeed = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
+    if (!avm1RandomSeed)
+        avm1RandomSeed = 0x9e3779b9u;
+    avm1RandomState = avm1RandomSeed;
     // Opt-in input recorder/replay (shared format with the reference player's
     // `RUFFLE_TRACE_INPUT_LOG`): record every event with its session tick, and
     // re-fire a recorded route at its recorded ticks.
@@ -188,10 +190,11 @@ void AvmSession::openPreparedMovie(
             avm1ClockStart = executionStart;
             avm1ElapsedBaseMs = 0;
         }
-        if (!avm1RandomState)
-            avm1RandomState = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
-        if (!avm1RandomState)
-            avm1RandomState = 0x9e3779b9u;
+        if (!avm1RandomSeed)
+            avm1RandomSeed = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
+        if (!avm1RandomSeed)
+            avm1RandomSeed = 0x9e3779b9u;
+        avm1RandomState = avm1RandomSeed;
     }
     const auto phaseStart = startedAt == std::chrono::steady_clock::time_point{}
                                 ? executionStart : startedAt;

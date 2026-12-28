@@ -133,9 +133,10 @@ startup `--stateFile`; replies mark these states `partial: true`. Startup
 preloads SWF definitions and restores before executing a frame. It can allocate
 missing display objects from the saved SWF, rebind supported wrapper properties,
 restore bytecode-backed AVM1 function objects/captured scopes, and resolve native
-callables through global/prototype paths. Other native wrappers/callables, AVM2,
-and other runtime roots remain unsupported; unsupported live-tree mismatches are
-rejected. This is no-frame restore for the supported subset, not full-runtime
+callables through global/prototype paths. Other native wrappers, unmatched native
+implementations, AVM2, and other runtime roots remain unsupported; some
+unhandled display-tree lifecycle mismatches are rejected. This is no-frame
+restore for the supported subset, not full-runtime
 serialization. A cold second-Player fixture verifies AVM1 function/scope restoration
 and invocation; the worker's debug-only `callFunction` command is available for
 subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same test covers removal of `winLabel`, a frame-2 EditText replacing the startup Button at occupied depth 1, and reordering duplicate-character siblings across cold processes. Delayed-unload behavior, native implementations absent from the target alias graph, and broader runtime roots remain unsupported.

@@ -138,7 +138,10 @@ Ruffle now supports partial AVM1 `stateSlot`, `saveState`, `restore`, and
 startup `--stateFile` through its Player archive API. Worker replies mark the
 archives `partial: true`: startup preloads SWF definitions and restores before
 executing a frame. It can allocate missing display objects from the SWF and restore
-MovieClip timeline cursors, but per-instance AVM1/AVM2 state is not yet archived.
+MovieClip timeline cursors and MovieClip, Button, and EditText wrapper own properties.
+Bytecode-backed functions/captured scopes and native callable rebinding through
+target aliases are supported; other native wrappers, unmatched native executables,
+and AVM2/runtime roots remain unsupported.
 This no-frame restore only covers the supported subset, not a full-runtime state. Ruffle and NSR state formats are engine-local, not
 interchangeable.
 
