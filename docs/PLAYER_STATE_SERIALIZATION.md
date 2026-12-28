@@ -108,7 +108,7 @@ validated cycle-safe archive builder, and a generic two-pass restore path.
 The header stores the AVM1 RNG's original seed and draw count, and restore fast
 forwards the shared LFSR transition rather than serializing an engine-internal
 state value.
-Ruffle's archive schema is version 5 and scalar-header schema is version 3;
+Ruffle's archive schema is version 6 and scalar-header schema is version 3;
 older checkpoint schemas are rejected. Version 5 carries AVM2 domain registry
 IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
 TranslationUnit IDs are assigned in load order; restore checks that the target
@@ -144,16 +144,14 @@ reachable values are unsupported are omitted by preflight, so full application
 global coverage remains incomplete. Player-global scripts are reconstructed
 from the target Player bootstrap. This AVM2 coverage is still exposed through
 `snapshot_runtime_archive`/`restore_runtime_archive` and the debug-worker
-save/restore protocol. Full coverage remains open: unsupported Script globals
-are skipped by preflight and detached AVM1 execution-list clips currently use
-target-list ordinals. Domain topology is validated but absent
+save/restore protocol. Full coverage remains open: unsupported Script globals are skipped by preflight; schema-6 saves now carry detached AVM1 clip subtrees and wrapper graphs, resolved by structural identity rather than execution-list position. Schema-5 archives remain readable with their legacy ordinal entries. Domain topology is validated but absent
 domains are not recreated. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
 other native wrappers remain unsupported. `Player` also exposes AVM1-specific and rooted-object archive seams.
 
-The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and startup `--stateFile`; replies remain `partial: true` while those gaps exist. Save is two-phase: pause only long enough to build an owned graph archive, resume the previous play state, then JSON-encode and write the payload outside the GC snapshot operation. Startup preloads SWF definitions and restores before executing a frame. It can allocate missing library-backed display children, restore supported wrapper properties, AVM1 functions/scopes, and application Script-global state without rerunning initializers. Pending AVM1 unload flags and negative depths are restored without dispatching unload again. `tests/ruffle_state_subprocess_tests.py` exercises these paths across cold worker processes, including wrapper properties, native callable aliases, display mutations, and a SWF v5 cyclic Object/Array graph. Timer callbacks/deadlines are archived and restored, including supported AVM1 and AVM2 callback graph edges. Full Player roots, portable detached clips, some lifecycle effects, unsupported AVM2 globals, and non-timer queues remain open.
+The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and startup `--stateFile`; replies remain `partial: true` while those gaps exist. Save is two-phase: pause only long enough to build an owned graph archive, resume the previous play state, then JSON-encode and write the payload outside the GC snapshot operation. Startup preloads SWF definitions and restores before executing a frame. It can allocate missing library-backed display children, restore supported wrapper properties, AVM1 functions/scopes, and application Script-global state without rerunning initializers. Pending AVM1 unload flags and negative depths are restored without dispatching unload again. `tests/ruffle_state_subprocess_tests.py` exercises these paths across cold worker processes, including wrapper properties, native callable aliases, display mutations, and a SWF v5 cyclic Object/Array graph. Timer callbacks/deadlines are archived and restored, including supported AVM1 and AVM2 callback graph edges. Detached clip restore is cold-tested against a preloaded Player before frame execution; dynamically generated clips with no resolvable SWF definition, unsupported AVM2 globals, non-timer queues, and lifecycle effects remain open.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,
