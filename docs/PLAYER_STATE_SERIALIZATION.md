@@ -127,10 +127,12 @@ creation order; a cold test pins ID lookup and parent links. Domain IDs are
 serialized as metadata, but absent domains are not reconstructed yet. A
 two-phase FunctionObject codec embeds the scope helper and restores captured
 scope values, `with` flags, target domain identity, optional bound receiver,
-dynamic properties, and attached prototypes. A cold cross-Player test pins a
-closure scope/receiver identity and the function-prototype `constructor` cycle.
-Bound superclass identity, custom subclasses/prototypes, and domain-global
-object state remain unsupported. Native built-in callables reachable
+ABC-backed bound-superclass identity, dynamic properties, and attached
+prototypes. Superclass references use target TranslationUnit/class indexes, not
+process pointers. A cold cross-Player test pins scope/receiver identity, the
+playerglobal superclass, and the function-prototype `constructor` cycle.
+Synthesized superclass identities, custom subclasses/prototypes, and
+domain-global object state remain unsupported. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
