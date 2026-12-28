@@ -136,8 +136,14 @@ and class indexes, including inherited vtable slots, dynamic properties, and
 supported prototype edges. Classes using non-ScriptObject allocators and
 mutations to `ClassObject.prototype` remain unsupported. Prototype edges on
 plain Object/Array/FunctionObject and custom ScriptObject nodes restore when
-the referenced prototype object is supported. Domain-global object state
-remains unsupported. Native built-in callables reachable
+the referenced prototype object is supported. Loaded application Script globals are now additional roots keyed by target
+TranslationUnit/script index; slot/property state and the initialized guard are
+restored without invoking initializers. ClassObject references alias target
+classes and preserve supported static slots/properties. Script globals whose
+reachable values are unsupported are omitted by preflight, so full application
+global coverage remains incomplete. Player-global scripts are reconstructed
+from the target Player bootstrap. Domain topology is validated but absent
+domains are not recreated. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
