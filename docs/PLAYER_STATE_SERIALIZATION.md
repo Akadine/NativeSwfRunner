@@ -124,9 +124,9 @@ bindings in both AVM1 global environments. Its display-list manifest includes
 child-index paths, character ID, depth, name, visibility, matrix, MovieClip
 playhead state, and supported per-instance AVM1 wrapper objects. Restore can
 allocate missing library-backed display children after SWF preloading, remove
-live children absent from the saved tree, reapply scalar display properties,
-and restore MovieClip timeline cursors. Some occupied-depth/lifecycle conflicts
-and unsupported character types are still rejected.
+live children absent from the saved tree, reapply saved render-index order,
+scalar display properties, and MovieClip timeline cursors. Some occupied-depth/
+lifecycle conflicts and unsupported character types are still rejected.
 
 The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and
 startup `--stateFile`; replies mark these states `partial: true`. Startup
@@ -138,7 +138,7 @@ and other runtime roots remain unsupported; unsupported live-tree mismatches are
 rejected. This is no-frame restore for the supported subset, not full-runtime
 serialization. A cold second-Player fixture verifies AVM1 function/scope restoration
 and invocation; the worker's debug-only `callFunction` command is available for
-subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same test covers removal of `winLabel` and a frame-2 EditText replacing the startup Button at occupied depth 1 across cold processes. Reordered sibling/duplicate-character and delayed-unload cases, native implementations absent from the target alias graph, and broader runtime roots remain unsupported.
+subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same test covers removal of `winLabel`, a frame-2 EditText replacing the startup Button at occupied depth 1, and reordering duplicate-character siblings across cold processes. Delayed-unload behavior, native implementations absent from the target alias graph, and broader runtime roots remain unsupported.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,

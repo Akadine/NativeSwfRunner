@@ -5711,6 +5711,7 @@ edit_text_in_button_demo = (
         bytes([0, 0, 0, 255]) + b'caption\0\0') +
     swf_builder.addButton(151, [edit_text_button_record], type=2) +
     swf_builder.addPlaceObject2(1, 151, x=2000, y=2000, name='winLabel') +
+    swf_builder.addPlaceObject2(2, 151, x=4000, y=2000, name='otherLabel') +
     doAction(edit_text_button_actions[:-1] + checkpoint_function_initial_value +
              checkpoint_native_setup +
              checkpoint_function_action + bytes([0])) + tag(1) +

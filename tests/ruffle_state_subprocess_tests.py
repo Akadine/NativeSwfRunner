@@ -134,13 +134,40 @@ def main() -> int:
         states = [reply for reply in restored_removed if reply.get("type") == "debug-state"]
         assert len(states) == 1, states
         scalar_values = dict(states[0]["scalars"])
-        assert scalar_values.get("avm1.clip._root.childCount") == 0.0, scalar_values
+        assert scalar_values.get("avm1.clip._root.childCount") == 1.0, scalar_values
+        assert scalar_values.get("avm1.clip._root.childAt0") == 151.0, scalar_values
+
+        reordered_state_file = scratch / "reordered-siblings.sav"
+        reordered = run_worker(
+            config,
+            [
+                {"command": "swapDisplayChildren", "target": "_root", "firstIndex": 0, "secondIndex": 1},
+                {"command": "saveState", "path": str(reordered_state_file)},
+                {"command": "quit"},
+            ],
+        )
+        assert any(reply.get("type") == "display-order-result" for reply in reordered), reordered
+        restored_reordered = run_worker(
+            config,
+            [{"command": "debug-state"}, {"command": "quit"}],
+            "--stateFile",
+            str(reordered_state_file),
+        )
+        reordered_states = [reply for reply in restored_reordered if reply.get("type") == "debug-state"]
+        assert len(reordered_states) == 1, reordered_states
+        reordered_scalars = dict(reordered_states[0]["scalars"])
+        assert reordered_scalars.get("avm1.clip._root.childCount") == 2.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childAt0") == 151.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childAt1") == 151.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, reordered_scalars
 
         replaced_state_file = scratch / "replaced-child.sav"
         replaced = run_worker(
             config,
             [
                 {"command": "frame"},
+                {"command": "swapDisplayChildren", "target": "_root", "firstIndex": 0, "secondIndex": 1},
                 {"command": "debug-state"},
                 {"command": "saveState", "path": str(replaced_state_file)},
                 {"command": "quit"},
@@ -149,7 +176,11 @@ def main() -> int:
         replaced_states = [reply for reply in replaced if reply.get("type") == "debug-state"]
         assert len(replaced_states) == 1, replaced_states
         replaced_scalars = dict(replaced_states[0]["scalars"])
-        assert replaced_scalars.get("avm1.clip._root.childCount") == 1.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childCount") == 2.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childAt0") == 151.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childAt1") == 150.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, replaced_scalars
 
         restored_replaced = run_worker(
@@ -163,10 +194,14 @@ def main() -> int:
         ]
         assert len(restored_replaced_states) == 1, restored_replaced_states
         restored_replaced_scalars = dict(restored_replaced_states[0]["scalars"])
-        assert restored_replaced_scalars.get("avm1.clip._root.childCount") == 1.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childCount") == 2.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childAt0") == 151.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childAt1") == 150.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, restored_replaced_scalars
 
-    print("ruffle_state_subprocess_tests: wrappers, closures, native state, removed edge, and occupied-depth replacement restored")
+    print("ruffle_state_subprocess_tests: wrappers, closures/native state, removed/replaced edges, and reordered duplicate siblings restored")
     return 0
 
 
