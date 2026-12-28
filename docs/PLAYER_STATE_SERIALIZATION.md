@@ -142,7 +142,9 @@ restored without invoking initializers. ClassObject references alias target
 classes and preserve supported static slots/properties. Script globals whose
 reachable values are unsupported are omitted by preflight, so full application
 global coverage remains incomplete. Player-global scripts are reconstructed
-from the target Player bootstrap. Domain topology is validated but absent
+from the target Player bootstrap. This AVM2 coverage is still exposed through
+the rooted-object archive seam, not yet integrated into one full Player archive
+or the worker checkpoint protocol. Domain topology is validated but absent
 domains are not recreated. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
