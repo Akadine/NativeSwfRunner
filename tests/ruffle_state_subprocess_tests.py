@@ -100,10 +100,10 @@ def main() -> int:
         expect_property(restored, "_root.winLabel.instance1", "checkpointText", 303)
         calls = [reply for reply in restored if reply.get("type") == "function-result"]
         assert calls == [
-            {"type": "function-result", "name": "stateProbe", "result": {"kind": "number", "value": 101.0}}
+            {"type": "function-result", "name": "stateProbe", "result": {"kind": "number", "value": 505.0}}
         ], calls
 
-    print("ruffle_state_subprocess_tests: MovieClip/Button/EditText values and captured root scope restored")
+    print("ruffle_state_subprocess_tests: wrapper values, captured scope, and native callable own state restored")
     return 0
 
 
