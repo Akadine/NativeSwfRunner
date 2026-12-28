@@ -108,8 +108,10 @@ validated cycle-safe archive builder, and a generic two-pass restore path.
 The header stores the AVM1 RNG's original seed and draw count, and restore fast
 forwards the shared LFSR transition rather than serializing an engine-internal
 state value.
-Ruffle's archive schema is version 3 and scalar-header schema is version 3;
-older checkpoint schemas are rejected.
+Ruffle's archive schema is version 4 and scalar-header schema is version 3;
+older checkpoint schemas are rejected. Version 4 carries AVM2 domain registry
+IDs, live/tombstone state, and parent IDs, then checks that the target Player
+has the matching registry before restoring the supported AVM2 object graph.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
@@ -117,9 +119,10 @@ AVM2 prototype now encodes values and cold-restores plain Object/Array subgraphs
 with dynamic properties, sparse array holes, cycles, and typed shells built from
 target Object/Array classes. Each AVM2 Player also assigns weak IDs to its
 player-global and stage domains, then registers created ApplicationDomains in
-creation order; a cold test pins ID lookup and parent links. These domain IDs
-are not serialized yet, and no AVM2 function scopes or domain-global object
-state are included in the worker archive. Native built-in callables reachable
+creation order; a cold test pins ID lookup and parent links. Domain IDs are
+serialized as metadata, but absent domains are not reconstructed yet. No AVM2
+function scopes or domain-global object state are included in the worker
+archive. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
