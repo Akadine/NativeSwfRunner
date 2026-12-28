@@ -131,11 +131,13 @@ ABC-backed bound-superclass identity, dynamic properties, and attached
 prototypes. Superclass references use target TranslationUnit/class indexes, not
 process pointers. A cold cross-Player test pins scope/receiver identity, the
 playerglobal superclass, custom base-prototype overrides, and the function-prototype `constructor` cycle.
-Synthesized superclass identities, custom class instance layouts, and mutated
-class prototypes remain unsupported. Custom prototype overrides on supported
-plain Object/Array/FunctionObject nodes are restored as graph edges when the
-prototype object itself is supported. Domain-global object state remains
-unsupported. Native built-in callables reachable
+ABC-backed custom ScriptObject instances restore from target TranslationUnit
+and class indexes, including inherited vtable slots, dynamic properties, and
+supported prototype edges. Classes using non-ScriptObject allocators and
+mutations to `ClassObject.prototype` remain unsupported. Prototype edges on
+plain Object/Array/FunctionObject and custom ScriptObject nodes restore when
+the referenced prototype object is supported. Domain-global object state
+remains unsupported. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
