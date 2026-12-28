@@ -108,10 +108,13 @@ validated cycle-safe archive builder, and a generic two-pass restore path.
 The header stores the AVM1 RNG's original seed and draw count, and restore fast
 forwards the shared LFSR transition rather than serializing an engine-internal
 state value.
-Ruffle's archive schema is version 4 and scalar-header schema is version 3;
-older checkpoint schemas are rejected. Version 4 carries AVM2 domain registry
-IDs, live/tombstone state, and parent IDs, then checks that the target Player
-has the matching registry before restoring the supported AVM2 object graph.
+Ruffle's archive schema is version 5 and scalar-header schema is version 3;
+older checkpoint schemas are rejected. Version 5 carries AVM2 domain registry
+IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
+TranslationUnit IDs are assigned in load order; restore checks that the target
+Player has matching registries before restoring the supported AVM2 object
+graph. Method lookup by these IDs is the next step; FunctionObject records do
+not yet use them.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
