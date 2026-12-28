@@ -5703,10 +5703,6 @@ checkpoint_function_initial_value = (
     avm1_long_action(0x96, b'\0checkpointRoot\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 5)) + bytes([0x1d]))
 checkpoint_native_setup = (
-    avm1_long_action(0x96, b'\0Math\0') + bytes([0x1c]) +
-    avm1_long_action(0x96, b'\0sin\0') + bytes([0x4e]) +
-    avm1_long_action(0x96, b'\0checkpointNative\0') +
-    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 404)) + bytes([0x4f]) +
     avm1_long_action(0x96, b'\0nativeAlias\0') +
     avm1_long_action(0x96, b'\0Math\0') + bytes([0x1c]) +
     avm1_long_action(0x96, b'\0sin\0') + bytes([0x4e, 0x1d]))

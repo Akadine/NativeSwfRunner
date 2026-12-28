@@ -75,12 +75,19 @@ def main() -> int:
                 {"command": "setOwnProperty", "target": "_root", "property": "checkpointRoot", "value": 101},
                 {"command": "setOwnProperty", "target": "_root.winLabel", "property": "checkpointButton", "value": 202},
                 {"command": "setOwnProperty", "target": "_root.winLabel.instance1", "property": "checkpointText", "value": 303},
+                {"command": "cloneNativeCallable", "source": "Math.sin", "name": "nativeAlias", "property": "checkpointNative", "value": 404},
                 {"command": "saveState", "path": str(state_file)},
                 {"command": "quit"},
             ],
         )
         assert any(reply.get("type") == "state-saved" for reply in saved), saved
+        assert {
+            "type": "native-callable-result",
+            "name": "nativeAlias",
+            "result": {"kind": "cloned"},
+        } in saved, saved
         archive = json.loads(state_file.read_text())
+        assert archive["version"] == 3, archive.get("version")
         assert archive["header"]["version"] == 3, archive.get("header")
 
         restored = run_worker(

@@ -108,14 +108,16 @@ validated cycle-safe archive builder, and a generic two-pass restore path.
 The header stores the AVM1 RNG's original seed and draw count, and restore fast
 forwards the shared LFSR transition rather than serializing an engine-internal
 state value.
-Ruffle's archive schema is version 2 and scalar-header schema is version 3;
+Ruffle's archive schema is version 3 and scalar-header schema is version 3;
 older checkpoint schemas are rejected.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. Native
 built-in callables reachable through global/prototype paths are rebound from the
-target Player; other native callables, wrappers, and AVM2 nodes remain
-unsupported. `Player` exposes AVM1 object-subgraph and
+target Player; distinct runtime-created wrappers with matching executable
+identity point to those canonical nodes. Native implementations absent from the
+target alias graph, other wrappers, and AVM2 nodes remain unsupported. `Player`
+exposes AVM1 object-subgraph and
 `snapshot_avm1_runtime_archive`/`restore_avm1_runtime_archive` APIs. The
 archive stores AVM1 interpreter values/scalars and added, changed, and deleted
 bindings in both AVM1 global environments. Its display-list manifest includes
@@ -136,7 +138,7 @@ and other runtime roots remain unsupported; unsupported live-tree mismatches are
 rejected. This is no-frame restore for the supported subset, not full-runtime
 serialization. A cold second-Player fixture verifies AVM1 function/scope restoration
 and invocation; the worker's debug-only `callFunction` command is available for
-subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. That function also reads mutable own state from a runtime-installed `Math.sin` alias, proving cold native-code rebinding plus property restoration. Standalone native `FunctionObject`s without a target alias are still unsupported, as are robust existing-edge reconciliation and broader runtime roots.
+subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. Native implementations absent from the target alias graph, robust existing-edge reconciliation, and broader runtime roots remain unsupported.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,
