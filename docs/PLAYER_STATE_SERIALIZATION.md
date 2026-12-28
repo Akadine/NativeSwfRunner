@@ -114,8 +114,8 @@ IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
 TranslationUnit IDs are assigned in load order; restore checks that the target
 Player has matching registries before restoring the supported AVM2 object
 graph. A target method resolver now accepts `(unit_id, method_index,
-is_function)` and a cold test matches the same method key across Players.
-FunctionObject records do not yet use the resolver.
+is_function)` and is used to restore FunctionObject executables from target
+TranslationUnits before graph edges are filled.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
@@ -124,12 +124,13 @@ with dynamic properties, sparse array holes, cycles, and typed shells built from
 target Object/Array classes. Each AVM2 Player also assigns weak IDs to its
 player-global and stage domains, then registers created ApplicationDomains in
 creation order; a cold test pins ID lookup and parent links. Domain IDs are
-serialized as metadata, but absent domains are not reconstructed yet. A tested
-core helper now round-trips explicit AVM2 scope values, `with` flags, object
-graph roots, and the scope chain's domain ID through the target context's
-domain registry. That helper is not yet embedded in the archive or connected to FunctionObject /
-BoundMethod records, and no AVM2 function scopes or domain-global object state
-are included in the worker archive. Native built-in callables reachable
+serialized as metadata, but absent domains are not reconstructed yet. A
+two-phase FunctionObject codec embeds the scope helper and restores captured
+scope values, `with` flags, target domain identity, optional bound receiver,
+dynamic properties, and attached prototypes. A cold cross-Player test pins a
+closure scope/receiver identity and the function-prototype `constructor` cycle.
+Bound superclass identity, custom subclasses/prototypes, and domain-global
+object state remain unsupported. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
