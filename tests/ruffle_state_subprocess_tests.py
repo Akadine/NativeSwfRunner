@@ -134,8 +134,9 @@ def main() -> int:
         states = [reply for reply in restored_removed if reply.get("type") == "debug-state"]
         assert len(states) == 1, states
         scalar_values = dict(states[0]["scalars"])
-        assert scalar_values.get("avm1.clip._root.childCount") == 1.0, scalar_values
+        assert scalar_values.get("avm1.clip._root.childCount") == 2.0, scalar_values
         assert scalar_values.get("avm1.clip._root.childAt0") == 151.0, scalar_values
+        assert scalar_values.get("avm1.clip._root.childAt1") == 152.0, scalar_values
 
         reordered_state_file = scratch / "reordered-siblings.sav"
         reordered = run_worker(
@@ -156,11 +157,13 @@ def main() -> int:
         reordered_states = [reply for reply in restored_reordered if reply.get("type") == "debug-state"]
         assert len(reordered_states) == 1, reordered_states
         reordered_scalars = dict(reordered_states[0]["scalars"])
-        assert reordered_scalars.get("avm1.clip._root.childCount") == 2.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childCount") == 3.0, reordered_scalars
         assert reordered_scalars.get("avm1.clip._root.childAt0") == 151.0, reordered_scalars
         assert reordered_scalars.get("avm1.clip._root.childAt1") == 151.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childAt2") == 152.0, reordered_scalars
         assert reordered_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, reordered_scalars
         assert reordered_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, reordered_scalars
+        assert reordered_scalars.get("avm1.clip._root.childDepthAt2") == 3.0, reordered_scalars
 
         replaced_state_file = scratch / "replaced-child.sav"
         replaced = run_worker(
@@ -176,11 +179,13 @@ def main() -> int:
         replaced_states = [reply for reply in replaced if reply.get("type") == "debug-state"]
         assert len(replaced_states) == 1, replaced_states
         replaced_scalars = dict(replaced_states[0]["scalars"])
-        assert replaced_scalars.get("avm1.clip._root.childCount") == 2.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childCount") == 3.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.childAt0") == 151.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.childAt1") == 150.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childAt2") == 152.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.childDepthAt2") == 3.0, replaced_scalars
         assert replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, replaced_scalars
 
         restored_replaced = run_worker(
@@ -194,14 +199,93 @@ def main() -> int:
         ]
         assert len(restored_replaced_states) == 1, restored_replaced_states
         restored_replaced_scalars = dict(restored_replaced_states[0]["scalars"])
-        assert restored_replaced_scalars.get("avm1.clip._root.childCount") == 2.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childCount") == 3.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.childAt0") == 151.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.childAt1") == 150.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childAt2") == 152.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.childDepthAt0") == 2.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.childDepthAt1") == 1.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.childDepthAt2") == 3.0, restored_replaced_scalars
         assert restored_replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, restored_replaced_scalars
 
-    print("ruffle_state_subprocess_tests: wrappers, closures/native state, removed/replaced edges, and reordered duplicate siblings restored")
+        pending_state_file = scratch / "pending-unload.sav"
+        pending = run_worker(
+            config,
+            [
+                {"command": "setOwnProperty", "target": "_root.unloadClip", "property": "onUnload", "value": 1},
+                {"command": "removeDisplayChild", "target": "_root", "child": "unloadClip"},
+                {"command": "debug-state"},
+                {"command": "getDisplayChildren", "target": "_root"},
+                {"command": "saveState", "path": str(pending_state_file)},
+                {"command": "quit"},
+            ],
+        )
+        pending_states = [reply for reply in pending if reply.get("type") == "debug-state"]
+        assert len(pending_states) == 1, pending_states
+        pending_scalars = dict(pending_states[0]["scalars"])
+        assert pending_scalars.get("avm1.clip._root.childDepthAt2") == -4.0, pending_scalars
+        pending_children = [reply for reply in pending if reply.get("type") == "display-children-result"]
+        assert len(pending_children) == 1, pending_children
+        pending_unload = pending_children[0]["children"][-1]
+        assert pending_unload == {
+            "characterId": 152,
+            "depth": -4,
+            "name": "unloadClip",
+            "pendingRemoval": True,
+        }, pending_unload
+
+        restored_pending = run_worker(
+            config,
+            [
+                {"command": "debug-state"},
+                {"command": "getDisplayChildren", "target": "_root"},
+                {"command": "getOwnProperty", "target": "_root.unloadClip", "property": "onUnload"},
+                {"command": "quit"},
+            ],
+            "--stateFile",
+            str(pending_state_file),
+        )
+        restored_pending_states = [
+            reply for reply in restored_pending if reply.get("type") == "debug-state"
+        ]
+        assert len(restored_pending_states) == 1, restored_pending_states
+        restored_pending_scalars = dict(restored_pending_states[0]["scalars"])
+        assert restored_pending_scalars.get("avm1.clip._root.childDepthAt2") == -4.0, restored_pending_scalars
+        restored_pending_children = [
+            reply for reply in restored_pending if reply.get("type") == "display-children-result"
+        ]
+        assert len(restored_pending_children) == 1, restored_pending_children
+        restored_pending_unload = restored_pending_children[0]["children"][-1]
+        assert restored_pending_unload == pending_unload, restored_pending_unload
+        expect_property(restored_pending, "_root.unloadClip", "onUnload", 1.0)
+
+        resumed_pending = run_worker(
+            config,
+            [
+                {"command": "frame"},
+                {"command": "debug-state"},
+                {"command": "getDisplayChildren", "target": "_root"},
+                {"command": "quit"},
+            ],
+            "--stateFile",
+            str(pending_state_file),
+        )
+        resumed_states = [reply for reply in resumed_pending if reply.get("type") == "debug-state"]
+        assert len(resumed_states) == 1, resumed_states
+        resumed_scalars = dict(resumed_states[0]["scalars"])
+        assert resumed_scalars.get("avm1.clip._root.childCount") == 2.0, resumed_scalars
+        assert resumed_scalars.get("avm1.clip._root.childAt0") == 150.0, resumed_scalars
+        assert resumed_scalars.get("avm1.clip._root.childAt1") == 151.0, resumed_scalars
+        assert resumed_scalars.get("avm1.clip._root.childDepthAt0") == 1.0, resumed_scalars
+        assert resumed_scalars.get("avm1.clip._root.childDepthAt1") == 2.0, resumed_scalars
+        assert not any("unloadClip" in key for key in resumed_scalars), resumed_scalars
+        resumed_children = [
+            reply for reply in resumed_pending if reply.get("type") == "display-children-result"
+        ]
+        assert len(resumed_children) == 1, resumed_children
+        assert all(child["name"] != "unloadClip" for child in resumed_children[0]["children"])
+
+    print("ruffle_state_subprocess_tests: wrappers, callable state, child edges/order, and delayed AVM1 unload restored and retired")
     return 0
 
 

@@ -125,8 +125,11 @@ child-index paths, character ID, depth, name, visibility, matrix, MovieClip
 playhead state, and supported per-instance AVM1 wrapper objects. Restore can
 allocate missing library-backed display children after SWF preloading, remove
 live children absent from the saved tree, reapply saved render-index order,
-scalar display properties, and MovieClip timeline cursors. Some occupied-depth/
-lifecycle conflicts and unsupported character types are still rejected.
+scalar display properties, MovieClip timeline cursors, and AVM1 pending-removal
+flags/depths; the container pending-removal cache is derived after restore. The
+cold subprocess probe verifies a delayed child survives restore and is retired
+at the next frame. Full unload-handler side effects and some lifecycle conflicts
+remain unsupported.
 
 The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and
 startup `--stateFile`; replies mark these states `partial: true`. Startup
@@ -135,11 +138,13 @@ missing display objects from the saved SWF, rebind supported wrapper properties,
 restore bytecode-backed AVM1 function objects/captured scopes, and resolve native
 callables through global/prototype paths. Other native wrappers, unmatched native
 implementations, AVM2, and other runtime roots remain unsupported; some
-unhandled display-tree lifecycle mismatches are rejected. This is no-frame
-restore for the supported subset, not full-runtime
-serialization. A cold second-Player fixture verifies AVM1 function/scope restoration
+unhandled display-tree lifecycle mismatches are rejected. Pending AVM1 unload
+flags and negative depths are restored without dispatching unload again; a cold
+second-Player probe checks that the node retires at the next frame. This is
+no-frame restore for the supported subset, not full-runtime serialization. A
+cold second-Player fixture verifies AVM1 function/scope restoration
 and invocation; the worker's debug-only `callFunction` command is available for
-subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same test covers removal of `winLabel`, a frame-2 EditText replacing the startup Button at occupied depth 1, and reordering duplicate-character siblings across cold processes. Delayed-unload behavior, native implementations absent from the target alias graph, and broader runtime roots remain unsupported.
+subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same test covers removal of `winLabel`, a frame-2 EditText replacing the startup Button at occupied depth 1, reordering duplicate-character siblings, and a pending AVM1 unload that retires at the next frame. Full unload-handler side effects, native implementations absent from the target alias graph, and broader runtime roots remain unsupported. SWF v5 Object/Array/prototype/captured-scope cold coverage is still planned.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,

@@ -5710,8 +5710,10 @@ edit_text_in_button_demo = (
     tag(37, u16(150) + rect(0, 4000, 0, 800) + u16(0x0084) +
         bytes([0, 0, 0, 255]) + b'caption\0\0') +
     swf_builder.addButton(151, [edit_text_button_record], type=2) +
+    swf_builder.addDefineSprite(152, 1, tag(1) + tag(0)) +
     swf_builder.addPlaceObject2(1, 151, x=2000, y=2000, name='winLabel') +
     swf_builder.addPlaceObject2(2, 151, x=4000, y=2000, name='otherLabel') +
+    swf_builder.addPlaceObject2(3, 152, x=6000, y=2000, name='unloadClip') +
     doAction(edit_text_button_actions[:-1] + checkpoint_function_initial_value +
              checkpoint_native_setup +
              checkpoint_function_action + bytes([0])) + tag(1) +

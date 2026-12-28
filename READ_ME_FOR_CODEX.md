@@ -141,7 +141,9 @@ executing a frame. It can allocate missing display objects from the SWF and rest
 MovieClip timeline cursors and MovieClip, Button, and EditText wrapper own properties.
 Bytecode-backed functions/captured scopes and native callable rebinding through
 target aliases are supported; other native wrappers, unmatched native executables,
-and AVM2/runtime roots remain unsupported.
+and AVM2/runtime roots remain unsupported. AVM1 pending-removal flags and depths
+are restored without dispatching unload again; the next-frame retirement path is
+cold-tested. SWF v5 object/array/prototype cold coverage remains planned.
 This no-frame restore only covers the supported subset, not a full-runtime state. Ruffle and NSR state formats are engine-local, not
 interchangeable.
 

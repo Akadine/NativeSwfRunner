@@ -95,7 +95,7 @@ set before replacing the active files.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
 - `edit-text-variable-demo.swf` checks AVM1 variable binding and ensures a named
   clip's instance name does not populate a same-named EditText variable.
-- `avm1-button-state-edittext-variable-demo.swf` checks live AVM1 variable text inside a Button2 state record and captures a root-scoped function; it has two same-character Button siblings and frame 2 replaces one with an EditText at the same depth for cold checkpoint probes. The subprocess harness also creates a distinct native callable from `Math.sin` and mutates its own state.
+- `avm1-button-state-edittext-variable-demo.swf` checks live AVM1 variable text inside a Button2 state record and captures a root-scoped function; two same-character Button siblings and a third Sprite support cold render-order/replacement probes, while the Sprite's dynamic `onUnload` property tests AVM1 delayed removal. Frame 2 replaces one Button with an EditText at the same depth. The subprocess harness also creates a distinct native callable from `Math.sin` and mutates its own state.
 - `avm1-unicode-string-actions-demo.swf` checks all four SWF 6 AVM1 string length/extraction actions on UTF-8 text.
 - `avm1-if-string-zero-swf4-demo.swf`, `avm1-if-string-zero-swf6-demo.swf`, and `avm1-if-string-zero-swf7-demo.swf` check the ActionIf string condition version split.
 - `avm1-undefined-less-not-branch-swf4-demo.swf` pins RabbitKiller's SWF 4 undefined-value `GetProperty` → `Less` → `Not` → `If` guard against Adobe's numeric coercion rules.
