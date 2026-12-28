@@ -136,9 +136,10 @@ For NSR, `stateSlot` selects one of six engine runtime save paths and `saveState
 writes `<movie-file>.<slot>.sav` under `--stateDir` (default: application data).
 Ruffle now supports partial AVM1 `stateSlot`, `saveState`, `restore`, and
 startup `--stateFile` through its Player archive API. Worker replies mark the
-archives `partial: true`: startup warms frame 1 and restore requires the saved
-display tree to match. This is not a full-runtime state or the no-frame fast
-checkpoint workflow. Ruffle and NSR state formats are engine-local, not
+archives `partial: true`: startup preloads SWF definitions and restores before
+executing a frame. It can allocate missing display objects from the SWF and restore
+MovieClip timeline cursors, but per-instance AVM1/AVM2 state is not yet archived.
+This no-frame restore only covers the supported subset, not a full-runtime state. Ruffle and NSR state formats are engine-local, not
 interchangeable.
 
 `routeSlot`/`saveRoute` are separate probe-route replay commands. `probe_runner.py`

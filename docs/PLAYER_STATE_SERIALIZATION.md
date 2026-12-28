@@ -111,17 +111,20 @@ exposes scoped AVM1 object-subgraph and
 archive stores AVM1 interpreter values/scalars and added, changed, and deleted
 bindings in both AVM1 global environments. It also records a display-list
 manifest with child-index paths, character ID, depth, name, visibility, matrix,
-and MovieClip playhead state. Restore can reapply scalar display properties and
-rejects topology mismatches, but it does not allocate or reconnect display
-children.
+and MovieClip playhead state. Restore can allocate missing library-backed display children after SWF
+preloading, reapply scalar display properties, and restore MovieClip timeline
+cursors. It rejects unmatched live children, occupied-depth conflicts, and
+unsupported character types.
 
 The Ruffle headless worker now supports `stateSlot`, `saveState`, `restore`,
 and startup `--stateFile`; replies mark these states `partial: true`. Startup
-still warms frame 1, and restore requires the saved display tree to match.
-Dynamic display trees therefore cannot yet be restored into a fresh SWF. This
-is not full-runtime serialization or the no-frame fast checkpoint workflow.
-AVM2/runtime roots, native wrappers, display-child allocation/edge restoration,
-and full cross-process continuation tests remain outstanding.
+preloads SWF definitions and restores before executing a frame. It can allocate
+missing display objects from the saved SWF and restore MovieClip timeline
+cursors, but rejects unsupported live-tree mismatches and does not archive
+per-instance AVM1/AVM2 state. This is no-frame restore for the supported subset,
+not full-runtime serialization. AVM2/runtime roots, native wrappers, robust
+existing-edge reconciliation, and full cross-process continuation tests remain
+outstanding.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,
