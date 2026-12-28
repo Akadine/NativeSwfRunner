@@ -110,7 +110,63 @@ def main() -> int:
             {"type": "function-result", "name": "stateProbe", "result": {"kind": "number", "value": 505.0}}
         ], calls
 
-    print("ruffle_state_subprocess_tests: wrapper values, captured scope, and native callable own state restored")
+        removed_state_file = scratch / "removed-child.sav"
+        removed = run_worker(
+            config,
+            [
+                {"command": "removeDisplayChild", "target": "_root", "child": "winLabel"},
+                {"command": "saveState", "path": str(removed_state_file)},
+                {"command": "quit"},
+            ],
+        )
+        assert {
+            "type": "display-child-result",
+            "target": "_root",
+            "child": "winLabel",
+            "result": {"kind": "removed"},
+        } in removed, removed
+        restored_removed = run_worker(
+            config,
+            [{"command": "debug-state"}, {"command": "quit"}],
+            "--stateFile",
+            str(removed_state_file),
+        )
+        states = [reply for reply in restored_removed if reply.get("type") == "debug-state"]
+        assert len(states) == 1, states
+        scalar_values = dict(states[0]["scalars"])
+        assert scalar_values.get("avm1.clip._root.childCount") == 0.0, scalar_values
+
+        replaced_state_file = scratch / "replaced-child.sav"
+        replaced = run_worker(
+            config,
+            [
+                {"command": "frame"},
+                {"command": "debug-state"},
+                {"command": "saveState", "path": str(replaced_state_file)},
+                {"command": "quit"},
+            ],
+        )
+        replaced_states = [reply for reply in replaced if reply.get("type") == "debug-state"]
+        assert len(replaced_states) == 1, replaced_states
+        replaced_scalars = dict(replaced_states[0]["scalars"])
+        assert replaced_scalars.get("avm1.clip._root.childCount") == 1.0, replaced_scalars
+        assert replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, replaced_scalars
+
+        restored_replaced = run_worker(
+            config,
+            [{"command": "debug-state"}, {"command": "quit"}],
+            "--stateFile",
+            str(replaced_state_file),
+        )
+        restored_replaced_states = [
+            reply for reply in restored_replaced if reply.get("type") == "debug-state"
+        ]
+        assert len(restored_replaced_states) == 1, restored_replaced_states
+        restored_replaced_scalars = dict(restored_replaced_states[0]["scalars"])
+        assert restored_replaced_scalars.get("avm1.clip._root.childCount") == 1.0, restored_replaced_scalars
+        assert restored_replaced_scalars.get("avm1.clip._root.replacementLabel#1.characterId") == 150.0, restored_replaced_scalars
+
+    print("ruffle_state_subprocess_tests: wrappers, closures, native state, removed edge, and occupied-depth replacement restored")
     return 0
 
 

@@ -5713,9 +5713,11 @@ edit_text_in_button_demo = (
     swf_builder.addPlaceObject2(1, 151, x=2000, y=2000, name='winLabel') +
     doAction(edit_text_button_actions[:-1] + checkpoint_function_initial_value +
              checkpoint_native_setup +
-             checkpoint_function_action + bytes([0])) + tag(1))
+             checkpoint_function_action + bytes([0])) + tag(1) +
+    tag(28, u16(1)) +
+    swf_builder.addPlaceObject2(1, 150, name='replacementLabel') + tag(1))
 (out/'avm1-button-state-edittext-variable-demo.swf').write_bytes(
-    swf(movie(edit_text_in_button_demo), version=6))
+    swf(movie(edit_text_in_button_demo, frames=2), version=6))
 # DefineEditText binding when the authored variable is absent, then when it is
 # explicitly empty. The variable's StringLength is mirrored into root _x/_y so both
 # the shared debug-state surface and NSR's runtime pins can observe the binding.
