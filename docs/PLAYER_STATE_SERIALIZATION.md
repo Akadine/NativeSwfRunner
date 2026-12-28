@@ -143,42 +143,17 @@ classes and preserve supported static slots/properties. Script globals whose
 reachable values are unsupported are omitted by preflight, so full application
 global coverage remains incomplete. Player-global scripts are reconstructed
 from the target Player bootstrap. This AVM2 coverage is still exposed through
-the rooted-object archive seam, not yet integrated into one full Player archive
-or the worker checkpoint protocol. Domain topology is validated but absent
+`snapshot_runtime_archive`/`restore_runtime_archive` and the debug-worker
+save/restore protocol. Full coverage remains open: unsupported Script globals
+are skipped by preflight and detached AVM1 execution-list clips currently use
+target-list ordinals. Domain topology is validated but absent
 domains are not recreated. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
-other native wrappers remain unsupported. `Player`
-exposes AVM1 object-subgraph and
-`snapshot_avm1_runtime_archive`/`restore_avm1_runtime_archive` APIs. The
-archive stores AVM1 interpreter values/scalars and added, changed, and deleted
-bindings in both AVM1 global environments. Its display-list manifest includes
-child-index paths, character ID, depth, name, visibility, matrix, MovieClip
-playhead state, and supported per-instance AVM1 wrapper objects. Restore can
-allocate missing library-backed display children after SWF preloading, remove
-live children absent from the saved tree, reapply saved render-index order,
-scalar display properties, MovieClip timeline cursors, and AVM1 pending-removal
-flags/depths; the container pending-removal cache is derived after restore. The
-cold subprocess probe verifies a delayed child survives restore and is retired
-at the next frame. Full unload-handler side effects and some lifecycle conflicts
-remain unsupported.
+other native wrappers remain unsupported. `Player` also exposes AVM1-specific and rooted-object archive seams.
 
-The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and
-startup `--stateFile`; replies mark these states `partial: true`. Startup
-preloads SWF definitions and restores before executing a frame. It can allocate
-missing display objects from the saved SWF, rebind supported wrapper properties,
-restore bytecode-backed AVM1 function objects/captured scopes, and resolve native
-callables through global/prototype paths. Other native wrappers, unmatched native
-implementations, AVM2 roots in the worker archive, and other runtime roots remain
-unsupported; some
-unhandled display-tree lifecycle mismatches are rejected. Pending AVM1 unload
-flags and negative depths are restored without dispatching unload again; a cold
-second-Player probe checks that the node retires at the next frame. This is
-no-frame restore for the supported subset, not full-runtime serialization. A
-cold second-Player fixture verifies AVM1 function/scope restoration
-and invocation; the worker's debug-only `callFunction` command is available for
-subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes root-scoped functions in cold second Players. Before saving, a debug command creates a distinct native `FunctionObject` from `Math.sin`'s executable, adds mutable own state, and stores it on the root; restore rebinds the wrapper through a canonical target-player alias without archiving a Rust code pointer. The same tests cover removal of `winLabel`, a frame-2 EditText replacing the startup Button at occupied depth 1, reordering duplicate-character siblings, and a pending AVM1 unload that retires at the next frame. A SWF v5 probe covers a cyclic Object/Array graph, custom constructor prototype, a stored local function scope with its `SuperObject` edge, and non-closure target lookup. Full unload-handler side effects, native implementations absent from the target alias graph, AVM2, and broader runtime roots remain unsupported.
+The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and startup `--stateFile`; replies remain `partial: true` while those gaps exist. Save is two-phase: pause only long enough to build an owned graph archive, resume the previous play state, then JSON-encode and write the payload outside the GC snapshot operation. Startup preloads SWF definitions and restores before executing a frame. It can allocate missing library-backed display children, restore supported wrapper properties, AVM1 functions/scopes, and application Script-global state without rerunning initializers. Pending AVM1 unload flags and negative depths are restored without dispatching unload again. `tests/ruffle_state_subprocess_tests.py` exercises these paths across cold worker processes, including wrapper properties, native callable aliases, display mutations, and a SWF v5 cyclic Object/Array graph. Full Player roots, portable detached clips, some lifecycle effects, and unsupported AVM2 globals remain open.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,
