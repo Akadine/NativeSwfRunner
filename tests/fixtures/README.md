@@ -107,7 +107,7 @@ set before replacing the active files.
 - `avm1-frame-step-boundaries-demo.swf` checks operandless ActionNextFrame/ActionPrevFrame stop at the next/previous child frame without wrapping or resuming at a boundary.
 - `avm1-undefined-add2-swf6-demo.swf` and `avm1-undefined-add2-swf7-demo.swf` check the SWF 6 to 7 change in undefined-to-number coercion.
 - `avm1-string-add-demo.swf` checks SWF 4 `StringAdd` stack concatenation and execution of following actions.
-- `avm1-new-object-demo.swf` checks `NewObject` argument passing, `this` binding, discarded constructor return, and following-action alignment.
+- `avm1-new-object-demo.swf` (SWF v5) checks `NewObject` and `InitArray`, a cyclic Object→Array→Object edge, custom constructor-prototype state, the archived local definition scope/SuperObject edge, and v5's non-closure target lookup across cold save/restore.
 - `avm1-function2-register-demo.swf` checks a zero-flag `DefineFunction2` parameter register, returned value, and following-action alignment.
 - `avm1-stop-sounds-demo.swf` checks SWF 3 `StopSounds` emits a global stop event and leaves the following operandless `Stop` action aligned and executable.
 - `avm1-set-target2-demo.swf` checks the operandless stack-based target switch, sibling resolution from the action block base, base-target restoration, and next-action alignment.

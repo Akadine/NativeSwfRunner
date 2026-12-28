@@ -1844,22 +1844,58 @@ avm1_function_call_actions = (
 (out/'avm1-function-demo.swf').write_bytes(
     swf(movie(doAction(avm1_function_define_actions) +
               doAction(avm1_function_call_actions) + tag(1))))
+avm1_captured_scope_body = avm1_push_string('value') + bytes([0x1c, 0x3e])
+avm1_captured_scope_metadata = (
+    b'readCaptured\0' + u16(0) + u16(len(avm1_captured_scope_body)))
+avm1_captured_scope_action = (
+    avm1_long_action(0x9b, avm1_captured_scope_metadata) + avm1_captured_scope_body)
 avm1_constructor_body = (
     avm1_long_action(0x96, b'\0this\0') + bytes([0x1c]) +
     avm1_long_action(0x96, b'\0constructedValue\0') +
     avm1_long_action(0x96, b'\0value\0') + bytes([0x1c, 0x4f]) +
+    avm1_captured_scope_action +
+    avm1_long_action(0x96, b'\0this\0') + bytes([0x1c]) +
+    avm1_push_string('readCaptured') + avm1_push_string('readCaptured') +
+    bytes([0x1c, 0x4f]) +
     avm1_long_action(0x96, b'\0discardedReturn\0') + bytes([0x3e]))
 avm1_constructor_metadata = (
     b'Ctor\0' + u16(1) + b'value\0' + u16(len(avm1_constructor_body)))
 avm1_constructor_action = (
     avm1_long_action(0x9b, avm1_constructor_metadata) + avm1_constructor_body)
 avm1_new_object_actions = (
+    avm1_push_string('Ctor') + bytes([0x1c]) + avm1_push_string('prototype') +
+    bytes([0x4e]) + avm1_push_string('marker') + avm1_push_s32(77) + bytes([0x4f]) +
     avm1_long_action(0x96, b'\0createdObject\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 42)) +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
-    avm1_long_action(0x96, b'\0Ctor\0') + bytes([0x40, 0x1d, 0]))
+    avm1_long_action(0x96, b'\0Ctor\0') + bytes([0x40, 0x1d]) +
+    avm1_push_string('createdArray') + avm1_push_string('createdObject') +
+    bytes([0x1c]) + avm1_push_s32(5) + avm1_push_s32(2) +
+    bytes([0x42, 0x1d]) +
+    avm1_push_string('createdObject') + bytes([0x1c]) + avm1_push_string('items') +
+    avm1_push_string('createdArray') + bytes([0x1c, 0x4f]) +
+    avm1_push_string('v5Probe') + avm1_push_string('createdObject') + bytes([0x1c]) +
+    avm1_push_string('readCaptured') + bytes([0x4e, 0x1d]))
+avm1_array_probe_body = (
+    avm1_push_string('createdObject') + bytes([0x1c]) + avm1_push_string('items') +
+    bytes([0x4e]) + avm1_push_string('0') + bytes([0x4e]) +
+    avm1_push_string('createdObject') + bytes([0x1c]) + avm1_push_string('items') +
+    bytes([0x4e]) + avm1_push_string('1') + bytes([0x4e]) +
+    avm1_push_string('constructedValue') + bytes([0x4e, 0x47, 0x3e]))
+avm1_array_probe_metadata = (
+    b'v5ArrayProbe\0' + u16(0) + u16(len(avm1_array_probe_body)))
+avm1_array_probe_action = (
+    avm1_long_action(0x9b, avm1_array_probe_metadata) + avm1_array_probe_body)
+avm1_prototype_probe_body = (
+    avm1_push_string('createdObject') + bytes([0x1c]) +
+    avm1_push_string('marker') + bytes([0x4e, 0x3e]))
+avm1_prototype_probe_metadata = (
+    b'v5PrototypeProbe\0' + u16(0) + u16(len(avm1_prototype_probe_body)))
+avm1_prototype_probe_action = (
+    avm1_long_action(0x9b, avm1_prototype_probe_metadata) + avm1_prototype_probe_body)
 (out/'avm1-new-object-demo.swf').write_bytes(
-    swf(movie(doAction(avm1_constructor_action + avm1_new_object_actions) + tag(1)),
+    swf(movie(doAction(avm1_constructor_action + avm1_new_object_actions +
+                       avm1_array_probe_action + avm1_prototype_probe_action) + tag(1)),
         version=5))
 avm1_parameterized_function_metadata = b'\0' + u16(1) + b'x\0' + u16(1)
 avm1_parameterized_function_action = (

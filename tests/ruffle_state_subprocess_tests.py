@@ -15,6 +15,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKER = ROOT.parent / "RuffleTrace/target/debug/examples/avm1_debug_worker"
 FIXTURE = ROOT / "tests/fixtures/avm1-button-state-edittext-variable-demo.swf"
+FIXTURE_V5 = ROOT / "tests/fixtures/avm1-new-object-demo.swf"
 
 
 def run_worker(config: pathlib.Path, commands: list[dict], *extra: str) -> list[dict]:
@@ -37,7 +38,7 @@ def run_worker(config: pathlib.Path, commands: list[dict], *extra: str) -> list[
             replies.append(json.loads(line))
     errors = [reply for reply in replies if reply.get("type") == "error"]
     if errors:
-        raise RuntimeError(f"Ruffle worker returned errors: {errors}")
+        raise RuntimeError(f"Ruffle worker returned errors: {errors}\n{result.stderr}")
     return replies
 
 
@@ -285,7 +286,73 @@ def main() -> int:
         assert len(resumed_children) == 1, resumed_children
         assert all(child["name"] != "unloadClip" for child in resumed_children[0]["children"])
 
-    print("ruffle_state_subprocess_tests: wrappers, callable state, child edges/order, and delayed AVM1 unload restored and retired")
+        v5_config = scratch / "worker-v5.json"
+        v5_state_file = scratch / "checkpoint-v5.sav"
+        v5_config.write_text(json.dumps({"swf": str(FIXTURE_V5.relative_to(ROOT))}))
+        v5_probe_commands = [
+            {"command": "setOwnProperty", "target": "_root", "property": "value", "value": 99},
+            {"command": "getOwnProperty", "target": "_root", "property": "createdObject"},
+            {"command": "getOwnProperty", "target": "_root", "property": "createdArray"},
+            {"command": "callFunction", "name": "v5Probe"},
+            {"command": "callFunction", "name": "v5ArrayProbe"},
+            {"command": "callFunction", "name": "v5PrototypeProbe"},
+        ]
+        v5_restore_commands = [
+            {"command": "getOwnProperty", "target": "_root", "property": "value"},
+            *v5_probe_commands[1:],
+        ]
+        v5_saved = run_worker(
+            v5_config,
+            [*v5_probe_commands, {"command": "saveState", "path": str(v5_state_file)}, {"command": "quit"}],
+        )
+        v5_functions = [reply for reply in v5_saved if reply.get("type") == "function-result"]
+        expected_v5_functions = [
+            {"type": "function-result", "name": "v5Probe", "result": {"kind": "number", "value": 99.0}},
+            {"type": "function-result", "name": "v5ArrayProbe", "result": {"kind": "number", "value": 47.0}},
+            {"type": "function-result", "name": "v5PrototypeProbe", "result": {"kind": "number", "value": 77.0}},
+        ]
+        assert v5_functions == expected_v5_functions, v5_functions
+        v5_archive = json.loads(v5_state_file.read_text())
+        v5_nodes = v5_archive["nodes"]
+
+        def has_scope_class(scope: object, target: str) -> bool:
+            return isinstance(scope, dict) and (
+                scope.get("class") == target or has_scope_class(scope.get("parent"), target)
+            )
+
+        local_function_nodes = [
+            node
+            for node in v5_nodes
+            if node.get("payload", {}).get("native") == "function_action"
+            and has_scope_class(node["payload"].get("function", {}).get("scope"), "local")
+        ]
+        super_nodes = [node for node in v5_nodes if node.get("payload", {}).get("native") == "super"]
+        assert local_function_nodes, "SWF v5 archive omitted the function definition's local scope"
+        assert super_nodes and all(
+            node["payload"]["super"]["this"] in node["strong_refs"] for node in super_nodes
+        ), "SWF v5 archive omitted the SuperObject this edge"
+        v5_restored = run_worker(
+            v5_config,
+            [*v5_restore_commands, {"command": "quit"}],
+            "--stateFile",
+            str(v5_state_file),
+        )
+        restored_v5_functions = [
+            reply for reply in v5_restored if reply.get("type") == "function-result"
+        ]
+        assert restored_v5_functions == expected_v5_functions, restored_v5_functions
+        v5_objects = [
+            reply for reply in v5_restored
+            if reply.get("type") == "property-result"
+            and reply.get("property") in {"value", "createdObject", "createdArray"}
+        ]
+        assert v5_objects == [
+            {"type": "property-result", "target": "_root", "property": "value", "result": {"kind": "number", "value": 99.0}},
+            {"type": "property-result", "target": "_root", "property": "createdObject", "result": {"kind": "object"}},
+            {"type": "property-result", "target": "_root", "property": "createdArray", "result": {"kind": "object"}},
+        ], v5_objects
+
+    print("ruffle_state_subprocess_tests: AVM1 lifecycle, reordered edges, callable state, and SWF v5 cycle/prototype/scope/SuperObject restored")
     return 0
 
 
