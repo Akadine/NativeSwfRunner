@@ -120,9 +120,12 @@ with dynamic properties, sparse array holes, cycles, and typed shells built from
 target Object/Array classes. Each AVM2 Player also assigns weak IDs to its
 player-global and stage domains, then registers created ApplicationDomains in
 creation order; a cold test pins ID lookup and parent links. Domain IDs are
-serialized as metadata, but absent domains are not reconstructed yet. No AVM2
-function scopes or domain-global object state are included in the worker
-archive. Native built-in callables reachable
+serialized as metadata, but absent domains are not reconstructed yet. A tested
+core helper now round-trips explicit AVM2 scope values, `with` flags, object
+graph roots, and the scope chain's domain ID through the target context's
+domain registry. That helper is not yet embedded in the archive or connected to FunctionObject /
+BoundMethod records, and no AVM2 function scopes or domain-global object state
+are included in the worker archive. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
 canonical nodes. Native implementations absent from the target alias graph and
