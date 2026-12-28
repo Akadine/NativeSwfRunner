@@ -1,0 +1,111 @@
+"""Exercise a Ruffle AVM1 checkpoint across separate worker processes.
+
+Run after building `../RuffleTrace`'s `avm1_debug_worker` example:
+    python3 tests/ruffle_state_subprocess_tests.py
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+WORKER = ROOT.parent / "RuffleTrace/target/debug/examples/avm1_debug_worker"
+FIXTURE = ROOT / "tests/fixtures/avm1-button-state-edittext-variable-demo.swf"
+
+
+def run_worker(config: pathlib.Path, commands: list[dict], *extra: str) -> list[dict]:
+    """Run one cold worker and decode its JSON-line replies."""
+    result = subprocess.run(
+        [str(WORKER), str(ROOT), str(config), *extra],
+        input="".join(json.dumps(command) + "\n" for command in commands),
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"Ruffle worker exited {result.returncode}: {result.stderr}\n{result.stdout}"
+        )
+    replies = []
+    for line in result.stdout.splitlines():
+        if line.startswith("{"):
+            replies.append(json.loads(line))
+    errors = [reply for reply in replies if reply.get("type") == "error"]
+    if errors:
+        raise RuntimeError(f"Ruffle worker returned errors: {errors}")
+    return replies
+
+
+def expect_property(replies: list[dict], target: str, property_name: str, expected: float) -> None:
+    """Require one exact scalar property reply from the cold worker."""
+    matches = [
+        reply
+        for reply in replies
+        if reply.get("type") == "property-result"
+        and reply.get("target") == target
+        and reply.get("property") == property_name
+    ]
+    assert len(matches) == 1, f"expected one read for {target}.{property_name}: {matches}"
+    result = matches[0].get("result", {})
+    assert result == {"kind": "number", "value": expected}, (
+        f"{target}.{property_name}: got {result}, expected {expected}"
+    )
+
+
+def main() -> int:
+    if not WORKER.is_file():
+        raise SystemExit(f"missing Ruffle worker: {WORKER}; build avm1_debug_worker first")
+    if not FIXTURE.is_file():
+        raise SystemExit(f"missing generated fixture: {FIXTURE}; run tests/make_fixtures.py")
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "debug-tmp", prefix="state-subprocess-") as folder:
+        scratch = pathlib.Path(folder)
+        config = scratch / "worker.json"
+        state_file = scratch / "checkpoint.sav"
+        config.write_text(json.dumps({"swf": str(FIXTURE.relative_to(ROOT))}))
+
+        saved = run_worker(
+            config,
+            [
+                {"command": "setOwnProperty", "target": "_root", "property": "checkpointRoot", "value": 101},
+                {"command": "setOwnProperty", "target": "_root.winLabel", "property": "checkpointButton", "value": 202},
+                {"command": "setOwnProperty", "target": "_root.winLabel.instance1", "property": "checkpointText", "value": 303},
+                {"command": "saveState", "path": str(state_file)},
+                {"command": "quit"},
+            ],
+        )
+        assert any(reply.get("type") == "state-saved" for reply in saved), saved
+        archive = json.loads(state_file.read_text())
+        assert archive["header"]["version"] == 3, archive.get("header")
+
+        restored = run_worker(
+            config,
+            [
+                {"command": "getOwnProperty", "target": "_root", "property": "checkpointRoot"},
+                {"command": "getOwnProperty", "target": "_root.winLabel", "property": "checkpointButton"},
+                {"command": "getOwnProperty", "target": "_root.winLabel.instance1", "property": "checkpointText"},
+                {"command": "callFunction", "name": "stateProbe"},
+                {"command": "quit"},
+            ],
+            "--stateFile",
+            str(state_file),
+        )
+        expect_property(restored, "_root", "checkpointRoot", 101)
+        expect_property(restored, "_root.winLabel", "checkpointButton", 202)
+        expect_property(restored, "_root.winLabel.instance1", "checkpointText", 303)
+        calls = [reply for reply in restored if reply.get("type") == "function-result"]
+        assert calls == [
+            {"type": "function-result", "name": "stateProbe", "result": {"kind": "number", "value": 101.0}}
+        ], calls
+
+    print("ruffle_state_subprocess_tests: MovieClip/Button/EditText values and captured root scope restored")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

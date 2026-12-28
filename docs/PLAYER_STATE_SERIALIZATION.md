@@ -74,7 +74,8 @@ constructors, populates fields and cross-references in a second pass, and
 rebinds weak references. This is a logical two-pass graph reconstruction, not
 raw pointer copying or uninitialized-memory shells.
 
-The snapshot must preserve deterministic roots: PRNG state, a virtual elapsed
+The snapshot must preserve deterministic roots: the AVM1 RNG's original seed and
+draw count (restored by replaying the shared LFSR transition), a virtual elapsed
 clock for `getTimer`, wall-clock milliseconds elapsed since movie start, frame
 scheduler/accumulator state, pending timers and remaining deltas, shared-object
 flush state, loader completion state, queued input/actions, and sound-instance
@@ -104,27 +105,37 @@ cover continuation after save and the restored worker's first frame.
 
 Ruffle core provides a versioned scalar header, a stable NodeId interner, a
 validated cycle-safe archive builder, and a generic two-pass restore path.
-Production codecs cover AVM1 `MovieClipReference`, AVM1 values, and plain AVM1
-script objects; native wrappers and AVM2 nodes remain unsupported. `Player`
-exposes scoped AVM1 object-subgraph and
+The header stores the AVM1 RNG's original seed and draw count, and restore fast
+forwards the shared LFSR transition rather than serializing an engine-internal
+state value.
+Ruffle's header schema is version 3; older checkpoint headers are rejected.
+Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
+plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
+bytecode-backed AVM1 function objects, and captured closure scopes. Native
+built-in callables reachable through global/prototype paths are rebound from the
+target Player; other native callables, wrappers, and AVM2 nodes remain
+unsupported. `Player` exposes AVM1 object-subgraph and
 `snapshot_avm1_runtime_archive`/`restore_avm1_runtime_archive` APIs. The
 archive stores AVM1 interpreter values/scalars and added, changed, and deleted
-bindings in both AVM1 global environments. It also records a display-list
-manifest with child-index paths, character ID, depth, name, visibility, matrix,
-and MovieClip playhead state. Restore can allocate missing library-backed display children after SWF
-preloading, reapply scalar display properties, and restore MovieClip timeline
-cursors. It rejects unmatched live children, occupied-depth conflicts, and
-unsupported character types.
+bindings in both AVM1 global environments. Its display-list manifest includes
+child-index paths, character ID, depth, name, visibility, matrix, MovieClip
+playhead state, and supported per-instance AVM1 wrapper objects. Restore can
+allocate missing library-backed display children after SWF preloading, reapply
+scalar display properties, and restore MovieClip timeline cursors. It rejects
+unmatched live children, occupied-depth conflicts, and unsupported character
+types.
 
-The Ruffle headless worker now supports `stateSlot`, `saveState`, `restore`,
-and startup `--stateFile`; replies mark these states `partial: true`. Startup
+The Ruffle headless worker supports `stateSlot`, `saveState`, `restore`, and
+startup `--stateFile`; replies mark these states `partial: true`. Startup
 preloads SWF definitions and restores before executing a frame. It can allocate
-missing display objects from the saved SWF and restore MovieClip timeline
-cursors, but rejects unsupported live-tree mismatches and does not archive
-per-instance AVM1/AVM2 state. This is no-frame restore for the supported subset,
-not full-runtime serialization. AVM2/runtime roots, native wrappers, robust
-existing-edge reconciliation, and full cross-process continuation tests remain
-outstanding.
+missing display objects from the saved SWF, rebind supported wrapper properties,
+restore bytecode-backed AVM1 function objects/captured scopes, and resolve native
+callables through global/prototype paths. Other native wrappers/callables, AVM2,
+and other runtime roots remain unsupported; unsupported live-tree mismatches are
+rejected. This is no-frame restore for the supported subset, not full-runtime
+serialization. A cold second-Player fixture verifies AVM1 function/scope restoration
+and invocation; the worker's debug-only `callFunction` command is available for
+subprocess probes. `tests/ruffle_state_subprocess_tests.py` mutates and verifies MovieClip, Button, and nested EditText wrapper properties, then invokes a root-scoped function in a second process. Robust existing-edge reconciliation and broader runtime roots remain outstanding.
 ## Acceptance tests
 
 For each engine independently: run a fixture to a chosen frame boundary, save,

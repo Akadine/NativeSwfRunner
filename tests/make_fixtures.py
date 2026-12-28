@@ -5691,12 +5691,22 @@ edit_text_button_record = (bytes([0x01]) + u16(150) + u16(1) + matrix(0, 0) + by
 edit_text_button_actions = (
     avm1_long_action(0x96, b'\0caption\0') +
     avm1_long_action(0x96, b'\0Red Wins\0') + bytes([0x1d, 0]))
+checkpoint_function_body = (avm1_long_action(0x96, b'\0checkpointRoot\0') +
+                            bytes([0x1c, 0x3e]))
+checkpoint_function_metadata = (b'stateProbe\0' + u16(0) +
+                                u16(len(checkpoint_function_body)))
+checkpoint_function_action = (bytes([0x9b]) + u16(len(checkpoint_function_metadata)) +
+                              checkpoint_function_metadata + checkpoint_function_body)
+checkpoint_function_initial_value = (
+    avm1_long_action(0x96, b'\0checkpointRoot\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 5)) + bytes([0x1d]))
 edit_text_in_button_demo = (
     tag(37, u16(150) + rect(0, 4000, 0, 800) + u16(0x0084) +
         bytes([0, 0, 0, 255]) + b'caption\0\0') +
     swf_builder.addButton(151, [edit_text_button_record], type=2) +
     swf_builder.addPlaceObject2(1, 151, x=2000, y=2000, name='winLabel') +
-    doAction(edit_text_button_actions) + tag(1))
+    doAction(edit_text_button_actions[:-1] + checkpoint_function_initial_value +
+             checkpoint_function_action + bytes([0])) + tag(1))
 (out/'avm1-button-state-edittext-variable-demo.swf').write_bytes(
     swf(movie(edit_text_in_button_demo)))
 # DefineEditText binding when the authored variable is absent, then when it is
