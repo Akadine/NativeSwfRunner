@@ -112,11 +112,18 @@ Ruffle's archive schema is version 3 and scalar-header schema is version 3;
 older checkpoint schemas are rejected.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
-bytecode-backed AVM1 function objects, and captured closure scopes. Native
-built-in callables reachable through global/prototype paths are rebound from the
-target Player; distinct runtime-created wrappers with matching executable
-identity point to those canonical nodes. Native implementations absent from the
-target alias graph, other wrappers, and AVM2 nodes remain unsupported. `Player`
+bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
+AVM2 prototype now encodes values and cold-restores plain Object/Array subgraphs
+with dynamic properties, sparse array holes, cycles, and typed shells built from
+target Object/Array classes. Each AVM2 Player also assigns weak IDs to its
+player-global and stage domains, then registers created ApplicationDomains in
+creation order; a cold test pins ID lookup and parent links. These domain IDs
+are not serialized yet, and no AVM2 function scopes or domain-global object
+state are included in the worker archive. Native built-in callables reachable
+through global/prototype paths are rebound from the target Player; distinct
+runtime-created wrappers with matching executable identity point to those
+canonical nodes. Native implementations absent from the target alias graph and
+other native wrappers remain unsupported. `Player`
 exposes AVM1 object-subgraph and
 `snapshot_avm1_runtime_archive`/`restore_avm1_runtime_archive` APIs. The
 archive stores AVM1 interpreter values/scalars and added, changed, and deleted
@@ -137,7 +144,8 @@ preloads SWF definitions and restores before executing a frame. It can allocate
 missing display objects from the saved SWF, rebind supported wrapper properties,
 restore bytecode-backed AVM1 function objects/captured scopes, and resolve native
 callables through global/prototype paths. Other native wrappers, unmatched native
-implementations, AVM2, and other runtime roots remain unsupported; some
+implementations, AVM2 roots in the worker archive, and other runtime roots remain
+unsupported; some
 unhandled display-tree lifecycle mismatches are rejected. Pending AVM1 unload
 flags and negative depths are restored without dispatching unload again; a cold
 second-Player probe checks that the node retires at the next frame. This is
