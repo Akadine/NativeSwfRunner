@@ -108,7 +108,7 @@ validated cycle-safe archive builder, and a generic two-pass restore path.
 The header stores the AVM1 RNG's original seed and draw count, and restore fast
 forwards the shared LFSR transition rather than serializing an engine-internal
 state value.
-Ruffle's archive schema is version 6 and scalar-header schema is version 3;
+Ruffle's archive schema is version 7 (schema 5 and 6 reads remain supported) and scalar-header schema is version 3;
 older checkpoint schemas are rejected. Version 5 carries AVM2 domain registry
 IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
 TranslationUnit IDs are assigned in load order; restore checks that the target
@@ -146,9 +146,9 @@ from the target Player bootstrap. DateObject and RegExpObject values reached fro
 preserve their intrinsic state (timestamp or pattern/flags/last-index), own
 properties, slots, and custom prototype edges. DictionaryObject preserves strong
 object-key identity, cycles, values, slots, and prototype edges; weak-key mode
-remains unsupported and archives with `weak_keys:true` are rejected because Ruffle currently stubs `Dictionary(weakKeys=true)`. ByteArrayObject preserves byte contents, position, endian, object encoding, slots, and supported prototype edges; unsupported subclasses fail closed. This AVM2 coverage is still exposed through
+remains unsupported and archives with `weak_keys:true` are rejected because Ruffle currently stubs `Dictionary(weakKeys=true)`. ByteArrayObject preserves byte contents, position, endian, object encoding, slots, and supported prototype edges; unsupported subclasses fail closed. NamespaceObject preserves supported namespace kind, API version, URI, and prefix; private namespace identities fail closed. This AVM2 coverage is still exposed through
 `snapshot_runtime_archive`/`restore_runtime_archive` and the debug-worker
-save/restore protocol. Full coverage remains open: unsupported Script globals are skipped by preflight; schema-6 saves now carry detached AVM1 clip subtrees and wrapper graphs, resolved by structural identity rather than execution-list position. Schema-5 archives remain readable with their legacy ordinal entries. Domain topology is validated but absent
+save/restore protocol. Full coverage remains open: unsupported Script globals are skipped by preflight; schema-7 saves now carry detached AVM1 clip subtrees and wrapper graphs, resolved by structural identity rather than execution-list position. Schema-5 archives remain readable with their legacy ordinal entries. Domain topology is validated but absent
 domains are not recreated. Native built-in callables reachable
 through global/prototype paths are rebound from the target Player; distinct
 runtime-created wrappers with matching executable identity point to those
