@@ -293,7 +293,7 @@ filters are trace aids, not behavior, and are worth pruning later.
 - Adobe's SWF file format reference and the AVM1/AVM2 (ActionScript 1–3 / ABC) opcode references are
   the specification source; the repo's ledgers in `docs/SWF_TAG_AUDIT.md` and
   `docs/avm1-action-catalog.json` already map tag codes and opcode shapes to versions.
-- another website to refer to is https://open-flash.github.io/documentation/
+- another website to refer to is https://open-flash.github.io/documentation/ and https://github.com/open-flash
 
 ## 9. Engine decisions to preserve
 
