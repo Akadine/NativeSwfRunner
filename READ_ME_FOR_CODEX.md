@@ -138,11 +138,10 @@ Ruffle's debug worker uses its combined AVM1/AVM2 Player archive for `stateSlot`
 `saveState`, `restore`, and startup `--stateFile`. Worker replies still mark the
 archives `partial: true`: startup preloads SWF definitions and restores before
 executing a frame, but unsupported runtime roots and target-ordinal clip fallbacks
-remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
-children and empty runtime-created built-in MovieClip children with dynamic own
-and playback state; nested trees of those supported built-ins cold-restore too.
-Character-backed/timeline and custom MovieClips, Shapes/TextFields, and
-target-dependent rollback remain open. AVM1 restoration also allocates missing display objects from
+remain. Current completed-Loader coverage includes graph-backed LoaderDisplay children
+and recursive runtime-created/character-backed MovieClip graphs, including ABC-defined
+classes, timeline identity/cursors, dynamic own/slot state, and playback. Shapes,
+TextFields, other unsupported display nodes, and target-dependent rollback remain open. AVM1 restoration also allocates missing display objects from
 the SWF, restores MovieClip timeline cursors and MovieClip/Button/EditText wrapper
 properties, bytecode-backed functions/captured scopes, and native callable aliases.
 AVM1 pending-removal flags and depths restore without dispatching unload again; the
