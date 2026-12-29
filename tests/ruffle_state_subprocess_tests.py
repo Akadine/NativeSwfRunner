@@ -88,7 +88,7 @@ def main() -> int:
             "result": {"kind": "cloned"},
         } in saved, saved
         archive = json.loads(state_file.read_text())
-        assert archive["version"] == 9, archive.get("version")
+        assert archive["version"] == 11, archive.get("version")
         assert archive["header"]["version"] == 3, archive.get("header")
 
         restored = run_worker(
