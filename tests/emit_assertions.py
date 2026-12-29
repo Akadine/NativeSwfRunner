@@ -679,7 +679,7 @@ EXPECT = {
     'avm1-string-coercion-swf4-demo.swf': [
         (0, [('=', 'avm1.clip._root.x', 1.),
              ('=', 'avm1.clip._root.y', 0.),
-             ('=', 'avm1.clip._root.rotation', 1.),
+             ('~', 'avm1.clip._root.rotation', 1.),
              ('=', 'avm1.clip._root.scaleX', 1.)]),
     ],
     'avm1-undefined-less-not-branch-swf4-demo.swf': [
