@@ -141,8 +141,8 @@ executing a frame, but unsupported runtime roots and target-ordinal clip fallbac
 remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
 children, recursive runtime-created/character-backed MovieClip graphs, and
 character-backed Shape/MorphShape/static TextField children and guarded EditText
-text/flag/dimension/selection state. Rich spans, stylesheets, FTE, bound variables,
-and dynamic Shape drawing remain fail-closed. This includes ABC-defined
+text/flag/dimension/selection plus default/per-range TextFormat state. Stylesheets,
+FTE, bound variables, image spans, and dynamic Shape drawing remain fail-closed. This includes ABC-defined
 classes, timeline identity/cursors, dynamic own/slot state, and playback.
 Other unsupported display nodes and target-dependent rollback remain open.
 AVM1 restoration also allocates missing display objects from the SWF, restores
