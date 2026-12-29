@@ -134,18 +134,20 @@ engine-local save states are a separate feature tracked in
 
 For NSR, `stateSlot` selects one of six engine runtime save paths and `saveState`
 writes `<movie-file>.<slot>.sav` under `--stateDir` (default: application data).
-Ruffle now supports partial AVM1 `stateSlot`, `saveState`, `restore`, and
-startup `--stateFile` through its Player archive API. Worker replies mark the
+Ruffle's debug worker uses its combined AVM1/AVM2 Player archive for `stateSlot`,
+`saveState`, `restore`, and startup `--stateFile`. Worker replies still mark the
 archives `partial: true`: startup preloads SWF definitions and restores before
-executing a frame. It can allocate missing display objects from the SWF and restore
-MovieClip timeline cursors and MovieClip, Button, and EditText wrapper own properties.
-Bytecode-backed functions/captured scopes and native callable rebinding through
-target aliases are supported; other native wrappers, unmatched native executables,
-and AVM2/runtime roots remain unsupported. AVM1 pending-removal flags and depths
-are restored without dispatching unload again; the next-frame retirement path is
-cold-tested. SWF v5 object/array/prototype cold coverage remains planned.
-This no-frame restore only covers the supported subset, not a full-runtime state. Ruffle and NSR state formats are engine-local, not
-interchangeable.
+executing a frame, but unsupported runtime roots and target-ordinal clip fallbacks
+remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
+children and empty runtime-created built-in MovieClip children with dynamic own
+and playback state; custom or timeline MovieClips, nested child trees, Shapes/TextFields, and target-dependent
+rollback remain open. AVM1 restoration also allocates missing display objects from
+the SWF, restores MovieClip timeline cursors and MovieClip/Button/EditText wrapper
+properties, bytecode-backed functions/captured scopes, and native callable aliases.
+AVM1 pending-removal flags and depths restore without dispatching unload again; the
+next-frame retirement path is cold-tested. See
+`../RuffleTrace/docs/PLAYER_STATE_SERIALIZATION.md` for the current archive boundary.
+Ruffle and NSR state formats are engine-local, not interchangeable.
 
 `routeSlot`/`saveRoute` are separate probe-route replay commands. `probe_runner.py`
 stores the SWF hash, monotonic frame sequence, each engine's playhead frame,
