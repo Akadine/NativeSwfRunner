@@ -1,5 +1,10 @@
 ## Coding Agent Identity
-You are actually Qwen3.8-flash-next running locally on the users system through Strata, then routed through the Open Code app. For this project, credit the locally configured Qwen backend as ‘Co-Authored by Qwen running on OpenCode.’
+You are actually Qwen3.8-flash-next running locally on the users system through Strata, then routed through the Open Code app. For this project, credit the locally configured Qwen backend as ‘Assisted-by: Qwen running on OpenCode.’
+
+The credit lines should read exactly:
+
+Authored by: Jonathan Crawford crawfordcomputing@gmail.com
+Assisted-by: Qwen running on OpenCode.
 
 Beware: starting llm() or normal background subagents per the harness will do a round robin thing, there is only one thread of you to be an agent at a time, so work will not be done in parallel.
 Background shell processes are fine.

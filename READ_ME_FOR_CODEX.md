@@ -142,7 +142,7 @@ remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
 children, recursive runtime-created/character-backed MovieClip graphs, and
 character-backed Bitmap (smoothing/pixel snapping), Shape/MorphShape/static TextField
 children and guarded EditText text/flag/dimension/selection plus default/per-range
-TextFormat state (schema 21), including SWF-defined/runtime-reassigned TextField variable paths, AVM2 StyleSheet rules, and unparented, detached default-transform FTE TextLines with uniform fallback format. TextBlock-connected/sibling-linked or otherwise transformed FTE lines, AVM1/custom/dynamic StyleSheet objects, image spans, and dynamic Shape drawing remain fail-closed. This includes ABC-defined
+TextFormat state, SWF-defined/runtime-reassigned TextField variable paths, AVM2 StyleSheet rules, and FTE TextBlock → TextElement/GroupElement graphs, connected TextLines, and generated fallback format spans. Schema 24 adds identity-preserving FontDescription/ElementFormat nodes and links; schema 25 adds typed TabStop vectors and built-in SpaceJustifier/EastAsianJustifier state. Custom TextJustifier subclasses, event mirrors, GraphicElement data, unsupported transformed FTE lines, AVM1/custom/dynamic StyleSheet objects, image spans, and dynamic Shape drawing remain fail-closed. This includes ABC-defined
 classes, timeline identity/cursors, dynamic own/slot state, and playback.
 Other unsupported display nodes and target-dependent rollback remain open.
 AVM1 restoration also allocates missing display objects from the SWF, restores

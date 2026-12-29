@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: partial Ruffle AVM1 integration; full runtime serialization is not implemented.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 25; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -58,12 +58,12 @@ connections, orphan state, dynamic GC roots, and post-frame callbacks. A
 must be represented as stable IDs and rebuilt in a new arena, while host
 backends and self-references must be reattached rather than serialized.
 
-The public API should be versioned and engine-owned, for example a
-`PlayerState` value plus `Player::save_state` / `Player::load_state`. The state
-must identify the source SWF by hash and reject mismatches. Capture and restore
-are restricted to an execution boundary between frames, with no active bytecode
-activation. This avoids having to persist an AVM evaluation stack, scope chain,
-and live call frames.
+Ruffle exposes versioned `PlayerStateArchive` snapshot/restore APIs. The archive
+identifies the source SWF by hash and rejects mismatches. Capture and restore
+are restricted to an idle frame boundary, with no active bytecode activation.
+The archive carries AVM1 interpreter state and supported AVM1/AVM2 runtime graph
+roots; unsupported values and nodes fail closed rather than being silently
+dropped.
 
 For Ruffle's GC graph, the file representation needs stable `NodeId`s for
 `Gc`/`GcWeak` references. Save walks every semantic root (stage, AVM globals and
@@ -103,19 +103,27 @@ prior pause state; loading opens the original SWF without a warm-up frame,
 restores the native state paused, primes rendering, and resumes. Runtime tests
 cover continuation after save and the restored worker's first frame.
 
-Ruffle core provides a versioned scalar header, a stable NodeId interner, a
-validated cycle-safe archive builder, and a generic two-pass restore path.
-The header stores the AVM1 RNG's original seed and draw count, and restore fast
-forwards the shared LFSR transition rather than serializing an engine-internal
-state value.
-Ruffle's archive schema is version 7 (schema 5 and 6 reads remain supported) and scalar-header schema is version 3;
-older checkpoint schemas are rejected. Version 5 carries AVM2 domain registry
-IDs, liveness and parent IDs, plus weak TranslationUnit IDs and owning domains.
-TranslationUnit IDs are assigned in load order; restore checks that the target
-Player has matching registries before restoring the supported AVM2 object
-graph. A target method resolver now accepts `(unit_id, method_index,
-is_function)` and is used to restore FunctionObject executables from target
-TranslationUnits before graph edges are filled.
+Ruffle Desktop now exposes six per-SWF archive slots under File, with
+Ctrl/Cmd+S and Ctrl/Cmd+L operating on the selected slot. Capture resumes the
+live Player before JSON encoding or disk I/O; loading reads and validates in
+the background, reopens a fresh paused Player, preloads and hash-checks its
+root SWF, then restores before the first frame. The archive is stored under
+the configured save directory at
+`player-states/<canonical-swf-sha256>/slot-N.json`.
+
+Ruffle core's schema-25 archive combines a version-3 scalar header, a stable
+NodeId interner, typed node records, and a validated cycle-safe graph builder.
+Capture is a fast two-phase save: while paused at the frame boundary, it builds
+owned archive data inside the GC arena, then restores the prior playback state
+before JSON encoding and disk I/O. Cold load validates and bootstraps target
+movie/domain metadata, allocates typed shells, fills graph edges in a second
+pass, restores supported scheduler/timer/callback state, and renders without
+executing a frame. The scalar header preserves frame scheduling and AVM1 RNG
+seed/draw count; timer snapshots preserve deadlines, callback arguments, and
+the elapsed `getTimer` clock. Detailed current coverage and focused commands
+are in `../RuffleTrace/docs/PLAYER_STATE_SERIALIZATION.md`. Schema 24 added identity-preserving FTE FontDescription/ElementFormat nodes, ContentElement formatting and TextBlock baseline-font links, and generated TextLine fallback format spans. Schema 25 adds typed TabStop nodes, typed Vector.<TabStop> TextBlock.tabStops state, and built-in SpaceJustifier/EastAsianJustifier slot graphs with TextBlock links. Custom TextJustifier subclasses, event mirrors, GraphicElement data, other unsupported display nodes, and late-failure rollback remain open.
+The debug-scalar probe API is not used by the archive and is opt-in at compile
+time; ordinary Ruffle library/desktop release builds do not enable it.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
 plain script objects/Array markers, MovieClip/Button/EditText wrapper properties,
 bytecode-backed AVM1 function objects, and captured closure scopes. A core-level
