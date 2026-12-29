@@ -142,7 +142,7 @@ remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
 children, recursive runtime-created/character-backed MovieClip graphs, and
 character-backed Bitmap (smoothing/pixel snapping), Shape/MorphShape/static TextField
 children and guarded EditText text/flag/dimension/selection plus default/per-range
-TextFormat state (schema 19), including SWF-defined TextField variable paths rebound after AVM1 state restore. Stylesheets,
+TextFormat state (schema 20), including SWF-defined TextField variable paths and AVM2 StyleSheet rule state rebound through two-phase graph restore. AVM1/custom/dynamic StyleSheet objects,
 FTE, runtime-reassigned variable paths, image spans, and dynamic Shape drawing remain fail-closed. This includes ABC-defined
 classes, timeline identity/cursors, dynamic own/slot state, and playback.
 Other unsupported display nodes and target-dependent rollback remain open.
