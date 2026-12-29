@@ -140,8 +140,9 @@ archives `partial: true`: startup preloads SWF definitions and restores before
 executing a frame, but unsupported runtime roots and target-ordinal clip fallbacks
 remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
 children, recursive runtime-created/character-backed MovieClip graphs, and
-character-backed Shape/MorphShape/static TextField children; editable EditText
-state and dynamic Shape drawing remain fail-closed. This includes ABC-defined
+character-backed Shape/MorphShape/static TextField children and guarded EditText
+text/flag/dimension/selection state. Rich spans, stylesheets, FTE, bound variables,
+and dynamic Shape drawing remain fail-closed. This includes ABC-defined
 classes, timeline identity/cursors, dynamic own/slot state, and playback.
 Other unsupported display nodes and target-dependent rollback remain open.
 AVM1 restoration also allocates missing display objects from the SWF, restores
