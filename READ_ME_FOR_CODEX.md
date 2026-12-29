@@ -140,8 +140,9 @@ archives `partial: true`: startup preloads SWF definitions and restores before
 executing a frame, but unsupported runtime roots and target-ordinal clip fallbacks
 remain. Current completed-Loader coverage includes graph-backed LoaderDisplay
 children and empty runtime-created built-in MovieClip children with dynamic own
-and playback state; custom or timeline MovieClips, nested child trees, Shapes/TextFields, and target-dependent
-rollback remain open. AVM1 restoration also allocates missing display objects from
+and playback state; nested trees of those supported built-ins cold-restore too.
+Character-backed/timeline and custom MovieClips, Shapes/TextFields, and
+target-dependent rollback remain open. AVM1 restoration also allocates missing display objects from
 the SWF, restores MovieClip timeline cursors and MovieClip/Button/EditText wrapper
 properties, bytecode-backed functions/captured scopes, and native callable aliases.
 AVM1 pending-removal flags and depths restore without dispatching unload again; the
