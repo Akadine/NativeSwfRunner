@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 28; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 29; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -121,7 +121,20 @@ pass, restores supported scheduler/timer/callback state, and renders without
 executing a frame. The scalar header preserves frame scheduling and AVM1 RNG
 seed/draw count; timer snapshots preserve deadlines, callback arguments, and
 the elapsed `getTimer` clock. Detailed current coverage and focused commands
-are in `../RuffleTrace/docs/PLAYER_STATE_SERIALIZATION.md`. Schema 24 added identity-preserving FTE FontDescription/ElementFormat nodes, ContentElement formatting and TextBlock baseline-font links, and generated TextLine fallback format spans. Schema 25 added typed TabStop nodes, typed Vector.<TabStop> TextBlock.tabStops state, and built-in SpaceJustifier/EastAsianJustifier slot graphs with TextBlock links. Schema 26 adds GraphicElement dimensions, supported graph-backed DisplayObject links, and ContentElement slot values. Schema 27 adds unconnected AVM2 `flash.media.Video` StageObjects with dimensions, identity, dynamic properties, and slots; embedded SWF and NetStream sources remain fail-closed. Schema 28 adds built-in AVM2 `SimpleButton` StageObjects with current state, tracking/enabled/cursor flags, four state-child identities, and child transforms; custom subclasses and unsupported child graphs remain fail-closed. A full Player regression roots a live button through an application Script global and cold-restores it in a fresh Player. Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and SimpleButton character mismatches are rejected before bootstrap mutation; LoadBytes-only definitions are checked against their archived SWF tags first. Regressions verify that failed restores leave target state unchanged. ABC class descriptors are checked against archived TranslationUnit/domain records, matching target units, and ABC class tables in root/LoadBytes SWFs for units absent from the target. Multi-ABC domain matching remains conservative; Loader binding and other late failures remain non-transactional. Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
+are in `../RuffleTrace/docs/PLAYER_STATE_SERIALIZATION.md`.
+Schema 24 added identity-preserving FTE FontDescription/ElementFormat nodes, ContentElement formatting and TextBlock baseline-font links, and generated TextLine fallback format spans.
+Schema 25 added typed TabStop nodes, typed Vector.<TabStop> TextBlock.tabStops state, and built-in SpaceJustifier/EastAsianJustifier slot graphs with TextBlock links.
+Schema 26 adds GraphicElement dimensions, supported graph-backed DisplayObject links, and ContentElement slot values.
+Schema 27 adds unconnected AVM2 `flash.media.Video` StageObjects with dimensions, identity, dynamic properties, and slots; embedded SWF and NetStream sources remain fail-closed.
+Schema 28 adds built-in AVM2 `SimpleButton` StageObjects with current state, tracking/enabled/cursor flags, four state-child identities, and child transforms; custom subclasses and unsupported child graphs remain fail-closed.
+A full Player regression roots a live button through an application Script global and cold-restores it in a fresh Player.
+Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and SimpleButton character mismatches are rejected before bootstrap mutation; LoadBytes-only definitions are checked against their archived SWF tags first.
+Regressions verify that failed restores leave target state unchanged.
+ABC class descriptors are checked against archived TranslationUnit/domain records and exact per-unit ABC class counts.
+Pre-v29 archives without class counts use a conservative domain-level SWF fallback.
+Cold root/Loader bootstrap can shift unit IDs; exact rebinding or an unchanged-target early rejection remains open.
+Loader binding and other late failures remain non-transactional.
+Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
 The debug-scalar probe API is not used by the archive and is opt-in at compile
 time; ordinary Ruffle library/desktop release builds do not enable it.
 Production codecs cover AVM1 `MovieClipReference`, AVM1 values,
