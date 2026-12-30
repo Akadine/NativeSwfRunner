@@ -132,8 +132,8 @@ Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and
 Regressions verify that failed restores leave target state unchanged.
 Schema 29 records per-unit class counts; schema 30 adds canonical ABC SHA-256 and checks class descriptors against the target or predicted root-then-LoadBytes registration order.
 Schema-29 count-only archives remain accepted; older archives use a conservative SWF fallback.
-Method/script references and Loader domain/ABC dependencies remain open.
-Loader binding and other late failures remain non-transactional.
+All live ABC bindings and method/script/class table references are preflighted against target or predicted bootstrap ABCs. Loader default/movie domains are checked for liveness, parent linkage, and target-prefix compatibility.
+Remaining target-dependent graph/bootstrap failures are not transactional.
 Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
 The debug-scalar probe API is not used by the archive and is opt-in at compile
 time; ordinary Ruffle library/desktop release builds do not enable it.
