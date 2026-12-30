@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 29; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 30; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -132,8 +132,8 @@ Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and
 Regressions verify that failed restores leave target state unchanged.
 Schema 29 records per-unit class counts; schema 30 adds canonical ABC SHA-256 and checks class descriptors against the target or predicted root-then-LoadBytes registration order.
 Schema-29 count-only archives remain accepted; older archives use a conservative SWF fallback.
-All live ABC bindings and method/script/class table references are preflighted against target or predicted bootstrap ABCs. Loader default/movie domains are checked for liveness, parent linkage, and target-prefix compatibility. Out-of-range content-root tag cursors, attempts to restore over existing Loader/callback state, invalid timer callback edge types, and malformed pending callback paths fail before mutation. AVM1 root node kinds are also checked before bootstrap. Clip-exec/action-queue display paths must also resolve within the archived display manifest.
-Remaining target-dependent graph/bootstrap failures are not transactional.
+All live ABC bindings and method/script/class table references are preflighted against target or predicted bootstrap ABCs. Loader default/movie domains are checked for liveness, parent linkage, and target-prefix compatibility. Out-of-range content-root tag cursors, attempts to restore over existing Loader/callback state, invalid timer callback edge types, and malformed pending callback paths fail before mutation. AVM1 root node kinds are also checked before bootstrap. Clip-exec/action-queue display paths must also resolve within the archived display manifest. Target stage-root identity and external callable global/accessor paths are checked against the target before graph/bootstrap; malformed root/callable paths have unchanged-target regressions.
+AVM1 target root identity and external callable global/accessor paths are preflighted; deeper display-child reconstruction conflicts and other target-dependent graph/bootstrap failures remain non-transactional.
 Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
 The debug-scalar probe API is not used by the archive and is opt-in at compile
 time; ordinary Ruffle library/desktop release builds do not enable it.
