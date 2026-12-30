@@ -132,7 +132,7 @@ Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and
 Regressions verify that failed restores leave target state unchanged.
 Schema 29 records per-unit class counts; schema 30 adds canonical ABC SHA-256 and checks class descriptors against the target or predicted root-then-LoadBytes registration order.
 Schema-29 count-only archives remain accepted; older archives use a conservative SWF fallback.
-All live ABC bindings and method/script/class table references are preflighted against target or predicted bootstrap ABCs. Loader default/movie domains are checked for liveness, parent linkage, and target-prefix compatibility. Out-of-range content-root tag cursors, attempts to restore over existing Loader/callback state, and invalid timer callback edge types fail before mutation.
+All live ABC bindings and method/script/class table references are preflighted against target or predicted bootstrap ABCs. Loader default/movie domains are checked for liveness, parent linkage, and target-prefix compatibility. Out-of-range content-root tag cursors, attempts to restore over existing Loader/callback state, invalid timer callback edge types, and malformed pending callback paths fail before mutation. AVM1 root node kinds are also checked before bootstrap.
 Remaining target-dependent graph/bootstrap failures are not transactional.
 Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
 The debug-scalar probe API is not used by the archive and is opt-in at compile
