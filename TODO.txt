@@ -25,7 +25,7 @@
   Schema 28 adds built-in AVM2 SimpleButton StageObjects with current state, tracking/enabled/cursor/frame flags, dynamic properties and slots, four state-child graph edges, and child depth/name/visibility/matrix/color transform. Schema 29 adds exact per-TranslationUnit class counts; schema 30 adds canonical ABC SHA-256 hashes for class-key preflight.
   A full Player archive regression now roots a live button through an application Script global and cold-restores it in a fresh Player.
   Custom subclasses and unsupported child graphs remain fail-closed.
-  Validation: Ruffle core 181/181, no-default-features check and worker build pass; formatting/diff checks pass. Native Debug runtime-tests pass 2,819 assertions and CTest passes 4/4 (audio excluded).
+  Validation: Ruffle core 182/182, no-default-features check and worker build pass; formatting/diff checks pass. Native Debug runtime-tests pass 2,819 assertions and CTest passes 4/4 (audio excluded).
   The dual-engine fixture sweep passes 170 × 2 with zero failures. The prior diagnostics/timing-off Release rebuild remains recorded; Release fixtures are not run.
 - Current boundary: the archive still covers a supported subset, not a complete Player checkpoint.
   LoaderDisplay/MovieClip graphs, static Bitmap/Shape/MorphShape/TextField, guarded EditText, unconnected Video, SimpleButton, variable paths, StyleSheet, FTE TextBlock/TextLine/formatting/justifier/TabStop and GraphicElement graphs are supported within documented limits.
