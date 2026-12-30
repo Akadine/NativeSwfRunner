@@ -130,8 +130,8 @@ Schema 28 adds built-in AVM2 `SimpleButton` StageObjects with current state, tra
 A full Player regression roots a live button through an application Script global and cold-restores it in a fresh Player.
 Known target-library MovieClip, Graphic, MorphShape, Text, EditText, Bitmap, and SimpleButton character mismatches are rejected before bootstrap mutation; LoadBytes-only definitions are checked against their archived SWF tags first.
 Regressions verify that failed restores leave target state unchanged.
-Schema 29 class descriptors are checked against archived TranslationUnit/domain records and per-unit class counts plus canonical ABC SHA-256, matching the target or predicted root-then-LoadBytes registration order.
-Pre-v29 archives without hashes use a conservative SWF fallback.
+Schema 29 records per-unit class counts; schema 30 adds canonical ABC SHA-256 and checks class descriptors against the target or predicted root-then-LoadBytes registration order.
+Schema-29 count-only archives remain accepted; older archives use a conservative SWF fallback.
 Method/script references and Loader domain/ABC dependencies remain open.
 Loader binding and other late failures remain non-transactional.
 Custom TextJustifier subclasses, event mirrors, unsupported GraphicElement targets, other unsupported display nodes, and late-failure rollback remain open.
