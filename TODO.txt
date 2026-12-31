@@ -22,9 +22,9 @@
 
 ## Next Step
 
-- Next: checkpoint AVM2 nested object base/intrinsic state and AVM1 native-wrapper payloads on late restore failure.
-  AVM1 global bindings/constructor-registration maps and recursively reachable object properties/watchers/interfaces,
-  plus AVM2 Script-global flags/property/slot/prototype storage, now roll back with the existing display/runtime checkpoints.
+- Next: add a late-failure archive regression for nested AVM2 base-state rollback; then cover AVM2 intrinsic storage and remaining AVM1 native-wrapper payloads.
+  AVM1 global bindings, recursively reachable AVM1 object base state, Date payloads, and recursively reachable AVM2
+  properties/slots/prototypes now have checkpoints alongside AVM2 Script globals and the existing Player runtime roots.
 
 ## Verified
 
