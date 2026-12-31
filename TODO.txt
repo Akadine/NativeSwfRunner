@@ -4,7 +4,7 @@
 
 - Backward frame stepping is shelved. Do not save a state file on every frame; any future rewind needs bounded in-memory checkpoints or checkpoint-plus-input replay, with runtime state and nondeterministic side effects accounted for.
 
-- True GUI save states remain open only on the Ruffle/full-runtime side: the GUI now has six persistent slots, Ctrl+S/Ctrl+L, and the NSR worker freezes/saves/resumes or loads paused/restores/renders/resumes. Ruffle schema 52 now cold-restores active timeline-stream decoder cursors with their MovieClip owner and SWF tag position; broader display/runtime coverage and transactional rollback remain open. Probe route checkpoints are a separate replay tool, not state saves.
+- True GUI save states remain open only on the Ruffle/full-runtime side: the GUI now has six persistent slots, Ctrl+S/Ctrl+L, and the NSR worker freezes/saves/resumes or loads paused/restores/renders/resumes. Ruffle schema 53 now cold-restores active timeline-stream decoder cursors and open context-menu state; broader display/runtime coverage and transactional rollback remain open. Probe route checkpoints are a separate replay tool, not state saves.
 - GUI input replay remains a separate open feature: add a Run → Replay Inputs action that selects a recorded route, restarts the loaded SWF, and replays the route by its recorded simulation frames. Do not couple this menu action to save-state serialization; it must have no hotkey.
 - Digininja's broad scalar compare still reports root `frameEntries=4/6` and `clipPlayingAtExecPass=1/0` after the translation fix. The single-hit/idle and explicit-repeat routes now keep `exp=20` on both engines, and their opcode/offset/stack rows match after removing generated target names. Track this as a separate state-parity question; investigate if it has a user-visible effect. Evidence: `debug-tmp/duel-audit/digininja/duel-up-space-wide-fixed-watch.probe.txt` and `duel-repeat-wide-fixed.probe.txt`.
 - aa_s2/aa_s3's first Play still reaches `YOU LOSE` before `p` is present in both NSR and Ruffle. The user asked to drop the Adobe32 check, so treat this as shared behavior rather than an NSR-specific fix until they want that question revisited. Evidence: `debug-tmp/aa-s123/duel-first-start-aa_s{2,3}.probe.txt`.
@@ -22,7 +22,7 @@
 
 ## Next Step
 
-- Next: add cold-save/restore support for AVM2 context-menu state. Then continue with connections, sockets,
+- Next: add cold-save/restore support for active connection state without opening network access. Then continue with sockets,
   ExternalInterface, detached drag targets, and transactional rollback.
 
 ## Verified
@@ -36,7 +36,7 @@
   SoundChannel wrappers and reconnects their identities to resumed audio. Schema 48 adds loaded AVM2 Sound object roots
   with class identity, registered source bytes/format, ID3 edge, and script graph state; active AVM2 event sounds
   preserve their shared SoundHandle through Sound source and SoundChannel objects, including cold restore. Schema 49
-  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
+  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. Schema 53 preserves open context-menu items and graph-backed callback identities. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
   the Web Player has no save-state UI or web API, preventing implicit archive export for remote SWFs. AVM1 external
   `loadSound()` sources/streaming, loops/envelopes, timeline substreams, unsupported backends, embedded SWF
   video, NetStream-backed video, decoded/attached stream, connection/socket, context-menu, and ExternalInterface roots
@@ -44,8 +44,8 @@
   reattachment, active-stream rejection, audio configuration, DisplayObject transform/grid/scroll state, active
   event-sound asset/cursor cold restore, active SoundChannel wrapper identity/reconnection with schema-46 compatibility,
   and loaded Sound object cold restore plus malformed asset rejection, active AVM2 and AVM1 source/instance handle
-  reconnection, multi-instance AVM1 `Sound.stop()` identity, empty AVM1 Sound wrapper cold restore, loaded inactive AVM1 source cold restore/shared wrapper identity, and timeline-stream decoder-cursor cold restore. Ruffle core: 206/206 with audio and 195/195 without audio; no-default-features check and scalar-enabled debug-worker build pass.
-  After schema 52: `python3 tests/fixture_tests.py --runner both --jobs 8` passes 170 fixtures × 2 engines, 0 failures.
+  reconnection, multi-instance AVM1 `Sound.stop()` identity, empty AVM1 Sound wrapper cold restore, loaded inactive AVM1 source cold restore/shared wrapper identity, timeline-stream decoder-cursor cold restore, and open context-menu cold restore. Ruffle core: 207/207 with audio and 196/196 without audio; no-default-features check and scalar-enabled debug-worker build pass.
+  After schema 53: `python3 tests/fixture_tests.py --runner both --jobs 8` passes 170 fixtures × 2 engines, 0 failures.
   NativeSwfRunner Debug runtime-tests: 2,819 assertions; CTest: 5/5 including the host audio-backend. A clean-first
   scalar-free Release rebuild in `build/` passed after schema 52 with `cmake --build build --clean-first --target
   native-swf-runner runtime-tests -j6`; `CMAKE_BUILD_TYPE=Release`, `NSR_ENABLE_DIAGNOSTICS=OFF`, and
