@@ -22,12 +22,12 @@
 
 ## Next Step
 
-- Next: audit remaining mutable AVM1 native-wrapper and AVM2 intrinsic payloads, adding rollback backups and regressions for uncovered state.
-  AVM1 XML/XMLNode rollback preserves document scalars, `idMap`, connected node identities/links, values, attributes, and cached child-node arrays. AVM2 XML/XMLList rollback preserves E4X node graphs, wrapper nodes, list children, assignment targets/properties, and dirty state. StyleSheet rules, AVM1 Date/ColorTransform/SharedObject/Sound payloads, and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray are also covered.
+- Next: continue auditing mutable AVM1 native-wrapper and AVM2 intrinsic payloads, adding rollback backups and regressions for uncovered state.
+  AVM1 XML/XMLNode rollback preserves document scalars, `idMap`, connected node identities/links, values, attributes, and cached child-node arrays. AVM2 XML/XMLList rollback preserves E4X node graphs, wrapper nodes, list children, assignment targets/properties, and dirty state. Nested AVM2 SharedObject rollback now restores its original data-object edge and recursively restores that object's state. StyleSheet rules, AVM1 Date/ColorTransform/SharedObject/Sound payloads, and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray are also covered.
 
 ## Verified
 
-- Ruffle nested AVM1/AVM2 rollback now covers AVM1 XML/XMLNode document/tree state and AVM2 XML/XMLList intrinsic state. The regressions mutate document scalars/tree/attributes and AVM2 E4X wrapper/node/list state, then verify original identities, links, values, and assignment targets return. Core suites pass (214/214 audio, 203/203 no-default), feature checks and worker build pass, formatting is clean, and dual-engine fixtures pass (170 × 2, 0 failures).
+- Ruffle nested rollback now covers AVM1 XML/XMLNode and AVM2 XML/XMLList intrinsic state, plus AVM2 SharedObject data-object replacement. The regression mutates document scalars/tree/attributes, E4X wrapper/node/list state, and nested SharedObject data/pointer state, then verifies original identities and contents return. Core suites pass (214/214 audio, 203/203 no-default), feature checks and worker build pass, formatting is clean, and dual-engine fixtures pass (170 × 2, 0 failures).
 
 - Ruffle schemas 40–43 capture AVM1 drag, AVM1/AVM2 SharedObject state, and weak AVM2 orphan roots. Schema 44 adds
   AudioManager global configuration and lossless DisplayObject sound transforms, scale9Grid/scrollRect twip state.
