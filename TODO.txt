@@ -22,8 +22,8 @@
 
 ## Next Step
 
-- Next: add late-failure coverage for AVM1 Sound and AVM2 intrinsic aliases, then cover remaining mutable AVM1 wrappers and AVM2 XML/XMLList and other intrinsic storage.
-  A late-failure regression now pins a nested ClassObject→Array alias rollback; backups cover AVM1 Date/ColorTransform/SharedObject/Sound wrapper state and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray intrinsic state.
+- Next: add late-failure archive coverage for AVM1 Sound wrapper state, then implement rollback coverage for remaining AVM1 wrappers and mutable AVM2 XML/XMLList intrinsic storage.
+  A late-failure regression now pins nested ClassObject→Array alias rollback; nested-state backups cover AVM1 Date/ColorTransform/SharedObject/Sound wrappers and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray intrinsic state.
 
 ## Verified
 
