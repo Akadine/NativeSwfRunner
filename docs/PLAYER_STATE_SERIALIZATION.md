@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 55; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 56; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -11,7 +11,7 @@ and its continuation; files do not need to be interchangeable or byte-identical.
 Probe route recording and replay remain separate features.
 
 Ruffle-only save-state schema/core changes do not require an NSR rebuild. Rebuild NSR only when NativeSwfRunner source or its build configuration changes.
-Ruffle Desktop disables Save State while active unsupported connection or stream roots are present. A failed, completed one-off high-score/URL request and a completed external child SWF do not permanently disable saving; eligibility follows current runtime state rather than a sticky request-attempt flag. Schema 54 adds detached drag-target graph roots; schema 55 also preserves their detached-root transforms and visibility.
+Ruffle Desktop disables Save State while active unsupported connection or stream roots are present. A failed, completed one-off high-score/URL request and a completed external child SWF do not permanently disable saving; eligibility follows current runtime state rather than a sticky request-attempt flag. Schema 54 adds detached drag-target graph roots; schema 55 also preserves their detached-root transforms and visibility. Schema 56 adds detached mouse hover/press targets.
 
 ## Runner control-plane contract
 
