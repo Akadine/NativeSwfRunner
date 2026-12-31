@@ -22,9 +22,8 @@
 
 ## Next Step
 
-- Next: add a late-failure archive regression for nested AVM2 base-state rollback; then cover AVM2 intrinsic storage and remaining AVM1 native-wrapper payloads.
-  AVM1 global bindings, recursively reachable AVM1 object base state, Date payloads, and recursively reachable AVM2
-  properties/slots/prototypes now have checkpoints alongside AVM2 Script globals and the existing Player runtime roots.
+- Next: add late-failure coverage for AVM2 intrinsic payload aliases; then cover remaining AVM1 native-wrapper payloads and AVM2 intrinsic types (including XML/XMLList and other mutable native storage).
+  Late-failure tests now pin nested AVM2 ClassObject rollback; backups cover AVM1 Date/ColorTransform/SharedObject payloads and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray intrinsic state.
 
 ## Verified
 
