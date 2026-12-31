@@ -22,12 +22,12 @@
 
 ## Next Step
 
-- Next: add rollback payload backups/regressions for mutable AVM1 XML/XMLNode wrappers, then implement backups/tests for mutable AVM2 XML/XMLList intrinsic storage.
-  AVM1 StyleSheet rollback now snapshots/restores the selector-to-TextFormat map; the nested backup regression clears and replaces rules before checking the original selector and format are restored. Late-failure archive coverage also verifies AVM1 Sound wrapper position/duration remain intact while nested ClassObject→Array aliases roll back; nested-state backups cover AVM1 Date/ColorTransform/SharedObject/Sound and recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray intrinsic state.
+- Next: implement rollback backups/regressions for mutable AVM2 XML/XMLList intrinsic storage, then audit remaining mutable AVM1 native-wrapper payloads.
+  AVM1 XML/XMLNode rollback now preserves document scalars, `idMap`, connected node identities and links, node values, attributes, and cached child-node arrays; the nested backup regression mutates document state, removes/replaces a node, and changes an attribute before checking restoration. AVM1 StyleSheet rules and Date/ColorTransform/SharedObject/Sound payloads also have backup coverage; recursively reachable AVM2 base state plus Array/Vector/Date/RegExp/ByteArray intrinsic state remains covered.
 
 ## Verified
 
-- Ruffle's nested AVM1 rollback backup now snapshots/restores the mutable StyleSheet selector-to-TextFormat map. The regression clears the saved rule and adds a replacement, then verifies the original selector and bold format return. Focused test and current Ruffle core suites pass (214/214 audio, 203/203 no-default); checks, worker build, and formatting pass. Dual-engine fixture sweep passes 170 fixtures × 2 engines with 0 failures.
+- Ruffle nested AVM1 rollback now covers StyleSheet rule maps and XML/XMLNode document/tree state. The regression changes declaration/doctype/status/loaded values, removes/replaces a child and mutates an attribute, then verifies original nodes, links, values, and attributes return. Focused test, current core suites (214/214 audio and 203/203 no-default), feature checks, worker build, formatting, and dual-engine fixtures (170 × 2, 0 failures) pass.
 
 - Ruffle schemas 40–43 capture AVM1 drag, AVM1/AVM2 SharedObject state, and weak AVM2 orphan roots. Schema 44 adds
   AudioManager global configuration and lossless DisplayObject sound transforms, scale9Grid/scrollRect twip state.
