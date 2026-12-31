@@ -22,9 +22,9 @@
 
 ## Next Step
 
-- Next: extend late-failure rollback beyond AVM2 registry slots to mutations inside existing domains and the display
-  tree. Add fault-injection coverage after each commit boundary and verify the cold target is unchanged on failure.
-  Keep unsupported active roots fail-closed.
+- Next: add a late-failure regression for display-tree rollback and restore the pre-attempt tree without losing object
+  identity. The AVM2 registry and existing-domain definition/class map checkpoints now roll back; keep unsupported
+  active roots fail-closed while extending coverage to the remaining mutable state.
 
 ## Verified
 
@@ -37,7 +37,7 @@
   SoundChannel wrappers and reconnects their identities to resumed audio. Schema 48 adds loaded AVM2 Sound object roots
   with class identity, registered source bytes/format, ID3 edge, and script graph state; active AVM2 event sounds
   preserve their shared SoundHandle through Sound source and SoundChannel objects, including cold restore. Schema 49
-  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. Schema 53 preserves open context-menu items and graph-backed callback identities. Schema 54 graph-roots detached AVM1/AVM2 drag targets, retaining target identity along with pointer and bounds. Schema 55 preserves detached-root transforms and visibility for AVM2 StageObjects. Schema 56 graph-roots detached AVM1/AVM2 mouse hover and button-press targets while preserving shared target identity. Detached AVM2 MovieClip child and AVM1 Button/EditText paths, plus context-menu callback node families, are preflighted before Player mutation. Late restore failures stop newly started sounds/streams, restore prior AudioManager transform/buffer settings and timer scheduler, clear LoadManager entries plus pending callbacks created by the attempt, and restore AVM2 domain/TranslationUnit registry slots; mutations inside existing domains and display-tree effects still need rollback. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
+  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. Schema 53 preserves open context-menu items and graph-backed callback identities. Schema 54 graph-roots detached AVM1/AVM2 drag targets, retaining target identity along with pointer and bounds. Schema 55 preserves detached-root transforms and visibility for AVM2 StageObjects. Schema 56 graph-roots detached AVM1/AVM2 mouse hover and button-press targets while preserving shared target identity. Detached AVM2 MovieClip child and AVM1 Button/EditText paths, plus context-menu callback node families, are preflighted before Player mutation. Late restore failures stop newly started sounds/streams, restore prior AudioManager transform/buffer settings and timer scheduler, clear LoadManager entries plus pending callbacks created by the attempt, restore AVM2 domain/TranslationUnit registry slots, and restore definition/class maps of domains that existed at entry; display-tree mutations and other uncheckpointed domain state still need rollback. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
   the Web Player has no save-state UI or web API, preventing implicit archive export for remote SWFs. AVM1 external
   `loadSound()` sources/streaming, loops/envelopes, timeline substreams, unsupported backends, embedded SWF
   video, NetStream-backed video, decoded/attached stream, connection/socket, and ExternalInterface roots
