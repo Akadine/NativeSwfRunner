@@ -10,6 +10,9 @@ The requirement is that loading an engine's own state file restores the game
 and its continuation; files do not need to be interchangeable or byte-identical.
 Probe route recording and replay remain separate features.
 
+Ruffle-only save-state schema/core changes do not require an NSR rebuild. Rebuild NSR only when NativeSwfRunner source or its build configuration changes.
+Ruffle Desktop disables Save State while active unsupported connection or stream roots are present. A failed, completed one-off high-score/URL request and a completed external child SWF do not permanently disable saving; eligibility follows current runtime state rather than a sticky request-attempt flag.
+
 ## Runner control-plane contract
 
 Each engine worker exposes the same operations while retaining its own opaque
