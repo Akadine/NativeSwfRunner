@@ -22,9 +22,9 @@
 
 ## Next Step
 
-- Next: add a two-phase restore boundary for the remaining post-graph failures. First stage graph/root installation
-  without committing Loader, audio, timer, or domain effects; add an injected late-failure test that proves the live
-  Player is unchanged. Keep unsupported active roots fail-closed.
+- Next: extend the late-failure rollback guard beyond audio to Loader, domain/ABC, display-tree, and timer effects.
+  Add fault-injection coverage after each commit boundary and verify the cold target is unchanged on failure. Keep
+  unsupported active roots fail-closed.
 
 ## Verified
 
@@ -37,7 +37,7 @@
   SoundChannel wrappers and reconnects their identities to resumed audio. Schema 48 adds loaded AVM2 Sound object roots
   with class identity, registered source bytes/format, ID3 edge, and script graph state; active AVM2 event sounds
   preserve their shared SoundHandle through Sound source and SoundChannel objects, including cold restore. Schema 49
-  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. Schema 53 preserves open context-menu items and graph-backed callback identities. Schema 54 graph-roots detached AVM1/AVM2 drag targets, retaining target identity along with pointer and bounds. Schema 55 preserves detached-root transforms and visibility for AVM2 StageObjects. Schema 56 graph-roots detached AVM1/AVM2 mouse hover and button-press targets while preserving shared target identity. Detached AVM2 MovieClip child and AVM1 Button/EditText paths, plus context-menu callback node families, are preflighted before Player mutation, narrowing the late-failure gap. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
+  adds empty AVM1 Sound wrapper target/position/duration state. Schema 50 links active AVM1 Sound wrappers and restartable event instances to one shared source handle; active `Sound.stop()` identity is preserved across multiple plays. Schema 51 restores registered AVM1 Sound assets for inactive wrappers and preserves one shared handle across multiple wrappers. Schema 52 resumes active timeline streams from their stage-relative owner path, start frame/tag cursor, and decoder position. Schema 53 preserves open context-menu items and graph-backed callback identities. Schema 54 graph-roots detached AVM1/AVM2 drag targets, retaining target identity along with pointer and bounds. Schema 55 preserves detached-root transforms and visibility for AVM2 StageObjects. Schema 56 graph-roots detached AVM1/AVM2 mouse hover and button-press targets while preserving shared target identity. Detached AVM2 MovieClip child and AVM1 Button/EditText paths, plus context-menu callback node families, are preflighted before Player mutation. A late audio restore failure now stops newly started sounds/streams and restores prior AudioManager transform/buffer settings; other post-graph effects still need rollback. External `loadSound()` state and timeline substreams remain fail-closed. Save/load stays Desktop/headless-only;
   the Web Player has no save-state UI or web API, preventing implicit archive export for remote SWFs. AVM1 external
   `loadSound()` sources/streaming, loops/envelopes, timeline substreams, unsupported backends, embedded SWF
   video, NetStream-backed video, decoded/attached stream, connection/socket, and ExternalInterface roots
