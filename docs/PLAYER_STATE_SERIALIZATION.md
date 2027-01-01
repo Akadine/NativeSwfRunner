@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 56; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 81; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -12,6 +12,15 @@ Probe route recording and replay remain separate features.
 
 Ruffle-only save-state schema/core changes do not require an NSR rebuild. Rebuild NSR only when NativeSwfRunner source or its build configuration changes.
 Ruffle Desktop disables Save State while active unsupported connection or stream roots are present. A failed, completed one-off high-score/URL request and a completed external child SWF do not permanently disable saving; eligibility follows current runtime state rather than a sticky request-attempt flag. Schema 54 adds detached drag-target graph roots; schema 55 also preserves their detached-root transforms and visibility. Schema 56 adds detached mouse hover/press targets and preflights detached AVM2 MovieClip child and AVM1 Button/EditText paths, plus context-menu callback node families, before Player mutation. Rollback for other failures after graph reconstruction remains open.
+Schema 79 preserves Stage3D wrapper placement/visibility, pending Context3D
+requests, and untouched Context3D identity/profile. Context3D instances that
+have issued renderer commands and their resources remain fail-closed.
+Schema 80 adds Texture3D graph nodes with typed creation descriptors and
+ordered successful upload snapshots; cold restore recreates these resources
+and replays supported uploads. Other renderer resources and Context3D renderer
+state remain fail-closed. Schema 81 preserves completed, non-streaming AVM1
+`Sound.loadSound()` wrapper state and registered source bytes. In-flight and
+streaming external sounds remain fail-closed.
 
 ## Runner control-plane contract
 
