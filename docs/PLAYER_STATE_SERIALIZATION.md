@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 81; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 83; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -21,6 +21,9 @@ and replays supported uploads. Other renderer resources and Context3D renderer
 state remain fail-closed. Schema 81 preserves completed, non-streaming AVM1
 `Sound.loadSound()` wrapper state and registered source bytes. In-flight and
 streaming external sounds remain fail-closed.
+Schema 82 preserves AVM1 StyleSheet selector-to-TextFormat rules in stable
+order. Schema 83 preserves AVM1 BlurFilter blur-axis bits and quality; non-finite
+axes or quality outside 0..15 remain fail-closed.
 
 ## Runner control-plane contract
 
