@@ -1,6 +1,6 @@
 # Engine-local runtime state snapshots
 
-**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 83; unsupported graph roots remain fail-closed.**
+**Status: NSR and Ruffle each provide engine-local cold-save/restore for a supported subset. Ruffle's `PlayerStateArchive` is schema 84; unsupported graph roots remain fail-closed.**
 
 ## Goal
 
@@ -24,6 +24,8 @@ streaming external sounds remain fail-closed.
 Schema 82 preserves AVM1 StyleSheet selector-to-TextFormat rules in stable
 order. Schema 83 preserves AVM1 BlurFilter blur-axis bits and quality; non-finite
 axes or quality outside 0..15 remain fail-closed.
+Schema 84 preserves all 20 AVM1 ColorMatrixFilter float bit patterns, including
+NaNs, infinities, and signed zero.
 
 ## Runner control-plane contract
 
